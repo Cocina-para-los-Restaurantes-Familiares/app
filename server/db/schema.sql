@@ -287,10 +287,6 @@ CREATE TABLE IF NOT EXISTS fm_training_records (
   FOREIGN KEY (station_id) REFERENCES stations(id) ON DELETE CASCADE
 );
 
-CREATE UNIQUE INDEX IF NOT EXISTS idx_fm_training_operation
-  ON fm_training_records(operation_id)
-  WHERE operation_id IS NOT NULL;
-
 CREATE TABLE IF NOT EXISTS fm_model_states (
   id TEXT PRIMARY KEY,
   model_version TEXT NOT NULL,
