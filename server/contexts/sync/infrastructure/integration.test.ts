@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import type { DatabaseSync } from 'node:sqlite';
 import cookieParser from 'cookie-parser';
 import express from 'express';
 import WebSocket from 'ws';
@@ -12,6 +13,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cocina-flujo-test-'));
 process.env.DB_PATH = path.join(tmpDir, 'test.sqlite');
 
 describe('HTTP & WebSocket Integration — Auth, Idempotency, Conflict & WS', () => {
+  let db: DatabaseSync | undefined;
   let server: http.Server;
   let wss: import('ws').WebSocketServer;
   let baseUrl = '';
@@ -24,7 +26,7 @@ describe('HTTP & WebSocket Integration — Auth, Idempotency, Conflict & WS', ()
     const { createKitchenRouter } = await import('../../../routes/kitchen.js');
     const { initWebSocketHub } = await import('./websocket-hub.adapter.js');
 
-    const db = getDb();
+    db = getDb();
     await seedDatabaseIfEmpty(db);
 
     const app = express();
@@ -51,6 +53,7 @@ describe('HTTP & WebSocket Integration — Auth, Idempotency, Conflict & WS', ()
   after(async () => {
     await new Promise<void>((resolve) => wss.close(() => resolve()));
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    db?.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
