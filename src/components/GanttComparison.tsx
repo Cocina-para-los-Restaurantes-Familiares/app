@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { SIM_SPEED_OPTIONS } from '../app/providers/sim-clock.context';
 import { useKitchen } from '../context/KitchenContext';
 import { ScheduleAssignment, Station } from '../types';
 import { formatSimClock } from '../utils/floorMetrics';
@@ -294,7 +295,7 @@ export const GanttComparison: React.FC = () => {
               {simSpeed === 0 ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
               {simSpeed === 0 ? 'Play' : 'Pausa'}
             </button>
-            {([1, 2, 5, 10, 20] as const).map((spd) => (
+            {SIM_SPEED_OPTIONS.map((spd) => (
               <button
                 key={spd}
                 data-demo-target={spd === 10 ? 'gantt-speed-10' : undefined}

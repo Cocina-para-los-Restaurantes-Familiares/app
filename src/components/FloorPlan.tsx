@@ -1,4 +1,6 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { SIM_SPEED_OPTIONS } from '../app/providers/sim-clock.context';
+import { ResourceScenarioPanel } from '../modules/simulation/ui/resource-scenario-panel';
 import { useKitchen } from '../context/KitchenContext';
 import { computeTableMetrics, formatSimClock } from '../utils/floorMetrics';
 import { FloorDetailPanel } from './FloorDetailPanel';
@@ -43,6 +45,7 @@ const PASS_Y = 185;
 export const FloorPlan: React.FC = () => {
   const { state, simMinute, setSimMinute, simSpeed, setSimSpeed, maxSimTime, focusedEntity, setFocusedEntity } = useKitchen();
   const [viewMode, setViewMode] = useState<'ambos' | 'pixel' | 'tecnico'>('ambos');
+  const [scenarioOpened, setScenarioOpened] = useState(false);
   const pathRefs = useRef<Record<string, SVGPathElement | null>>({});
   const [runnerDots, setRunnerDots] = useState<
     Array<{ id: string; x: number; y: number; color: string; label: string }>
@@ -50,9 +53,8 @@ export const FloorPlan: React.FC = () => {
 
   const tableStats = useMemo(() => computeTableMetrics(state, simMinute), [state, simMinute]);
 
-  // Sincroniza tokens de traslado con mesas activas y simMinute
-  useEffect(() => {
-    if (!state) return;
+  const activeRoutes = useMemo(() => {
+    if (!state) return [];
     const activeRoutes: Array<{ id: string; pathKey: string; color: string; offset: number; label: string }> = [];
 
     for (const tbl of state.tables) {
@@ -73,35 +75,39 @@ export const FloorPlan: React.FC = () => {
       }
     }
 
-    if (activeRoutes.length === 0) {
+    return activeRoutes;
+  }, [state, simMinute]);
+  const animateRoutes = useEffectEvent((elapsedSec: number) => {
+    const dots: Array<{ id: string; x: number; y: number; color: string; label: string }> = [];
+
+    for (const route of activeRoutes) {
+      const pathEl = pathRefs.current[route.pathKey];
+      if (!pathEl) continue;
+      const len = pathEl.getTotalLength();
+      if (len <= 0) continue;
+      const t = (elapsedSec * 0.28 + route.offset) % 1;
+      const pt = pathEl.getPointAtLength(t * len);
+      dots.push({ id: route.id, x: pt.x, y: pt.y, color: route.color, label: route.label });
+    }
+    setRunnerDots(dots);
+  });
+
+  const hasVisibleRoutes = viewMode !== 'pixel' && activeRoutes.length > 0;
+  useEffect(() => {
+    if (!hasVisibleRoutes) {
       setRunnerDots([]);
       return;
     }
-
     let rafId = 0;
     const start = performance.now();
-
     const animate = (now: number) => {
-      const elapsedSec = (now - start) / 1000;
-      const dots: Array<{ id: string; x: number; y: number; color: string; label: string }> = [];
-
-      for (const route of activeRoutes) {
-        const pathEl = pathRefs.current[route.pathKey];
-        if (!pathEl) continue;
-        const len = pathEl.getTotalLength();
-        if (len <= 0) continue;
-        const t = (elapsedSec * 0.28 + route.offset) % 1;
-        const pt = pathEl.getPointAtLength(t * len);
-        dots.push({ id: route.id, x: pt.x, y: pt.y, color: route.color, label: route.label });
-      }
-
-      setRunnerDots(dots);
+      animateRoutes((now - start) / 1000);
       rafId = requestAnimationFrame(animate);
     };
 
     rafId = requestAnimationFrame(animate);
     return () => cancelAnimationFrame(rafId);
-  }, [state, simMinute]);
+  }, [hasVisibleRoutes]);
 
   if (!state) return null;
 
@@ -140,10 +146,11 @@ export const FloorPlan: React.FC = () => {
               {simSpeed === 0 ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
               {simSpeed === 0 ? 'Play' : 'Pausa'}
             </button>
-            {([1, 2, 5, 10, 20] as const).map((spd) => (
+            {SIM_SPEED_OPTIONS.map((spd) => (
               <button
                 key={spd}
                 type="button"
+                aria-pressed={simSpeed === spd}
                 onClick={() => setSimSpeed(spd)}
                 className={`rounded-lg px-1.5 py-1 font-mono text-[10px] font-semibold transition ${
                   simSpeed === spd ? 'bg-sky-500 text-slate-950' : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
@@ -230,6 +237,16 @@ export const FloorPlan: React.FC = () => {
           </button>
         </div>
       )}
+
+      <details
+        className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/75 p-3"
+        onToggle={(event) => { if (event.currentTarget.open) setScenarioOpened(true); }}
+      >
+        <summary className="w-fit cursor-pointer rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500">
+          Comparar mesas, personal y equipos
+        </summary>
+        {scenarioOpened && <ResourceScenarioPanel state={state} />}
+      </details>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className={`lg:col-span-8 grid gap-4 ${viewMode === 'ambos' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'}`}>

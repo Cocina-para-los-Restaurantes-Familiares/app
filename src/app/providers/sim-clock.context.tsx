@@ -1,17 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-export type SimSpeed = 0 | 1 | 2 | 5 | 10 | 15 | 20 | 30;
-
-const SPEED_PER_SECOND: Record<SimSpeed, number> = {
-  0: 0,
-  1: 1 / 60,
-  2: 2 / 60,
-  5: 5 / 60,
-  10: 10 / 60,
-  15: 15 / 60,
-  20: 20 / 60,
-  30: 30 / 60,
-};
+export type SimSpeed = 0 | 1 | 2 | 3 | 5 | 10 | 15 | 20 | 30;
+export const SIM_SPEED_OPTIONS = [1, 2, 3, 5, 10, 20] as const;
 
 interface SimClockContextValue {
   simMinute: number;
@@ -25,18 +15,26 @@ interface SimClockContextValue {
 const SimClockContext = createContext<SimClockContextValue | null>(null);
 
 export const SimClockProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [simMinute, setSimMinute] = useState<number>(0);
-  const [simSpeed, setSimSpeedRaw] = useState<SimSpeed>(0);
+  const [clock, setClock] = useState<{ simMinute: number; simSpeed: SimSpeed }>({
+    simMinute: 0,
+    simSpeed: 0,
+  });
+  const { simMinute, simSpeed } = clock;
   const [maxSimTime, setMaxSimTime] = useState<number>(15);
+
+  const setSimMinute: React.Dispatch<React.SetStateAction<number>> = useCallback((action) => {
+    setClock((prev) => ({
+      ...prev,
+      simMinute: typeof action === 'function' ? action(prev.simMinute) : action,
+    }));
+  }, []);
 
   const setSimSpeed: React.Dispatch<React.SetStateAction<SimSpeed>> = useCallback(
     (action) => {
-      setSimSpeedRaw((prevSpeed) => {
-        const nextSpeed = typeof action === 'function' ? action(prevSpeed) : action;
-        if (nextSpeed > 0) {
-          setSimMinute((prevMin) => (prevMin >= maxSimTime - 0.05 ? 0 : prevMin));
-        }
-        return nextSpeed;
+      setClock((prev) => {
+        const nextSpeed = typeof action === 'function' ? action(prev.simSpeed) : action;
+        const replay = prev.simSpeed === 0 && nextSpeed > 0 && prev.simMinute >= maxSimTime;
+        return { simMinute: replay ? 0 : prev.simMinute, simSpeed: nextSpeed };
       });
     },
     [maxSimTime]
@@ -46,19 +44,19 @@ export const SimClockProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (simSpeed === 0) return;
     let rafId = 0;
     let lastTs = performance.now();
-    const rate = SPEED_PER_SECOND[simSpeed];
-
     const tick = (now: number) => {
-      const dtSec = Math.min(0.1, (now - lastTs) / 1000);
-      lastTs = now;
-      setSimMinute((prev) => {
-        const next = prev + dtSec * rate;
-        if (next >= maxSimTime) {
-          setSimSpeedRaw(0);
-          return maxSimTime;
-        }
-        return Number(next.toFixed(3));
-      });
+      const elapsedMs = now - lastTs;
+      if (elapsedMs >= 40) {
+        lastTs = now;
+        const elapsedMinutes = Math.min(elapsedMs, 100) * simSpeed / 60_000;
+        setClock((prev) => {
+          if (prev.simSpeed !== simSpeed) return prev;
+          const next = prev.simMinute + elapsedMinutes;
+          return next >= maxSimTime
+            ? { simMinute: maxSimTime, simSpeed: 0 }
+            : { ...prev, simMinute: next };
+        });
+      }
       rafId = requestAnimationFrame(tick);
     };
 
@@ -68,7 +66,7 @@ export const SimClockProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   const value = useMemo<SimClockContextValue>(
     () => ({ simMinute, setSimMinute, simSpeed, setSimSpeed, maxSimTime, setMaxSimTime }),
-    [simMinute, simSpeed, setSimSpeed, maxSimTime]
+    [simMinute, setSimMinute, simSpeed, setSimSpeed, maxSimTime]
   );
 
   return <SimClockContext.Provider value={value}>{children}</SimClockContext.Provider>;
