@@ -1,5 +1,5 @@
 import React from 'react';
-import { SimSpeed } from '../../../app/providers/sim-clock.context';
+import { SIM_SPEED_OPTIONS, SimSpeed } from '../../../app/providers/sim-clock.context';
 import { Pause, Play, RotateCcw } from 'lucide-react';
 
 interface Props {
@@ -12,8 +12,6 @@ interface Props {
   onResetClock: () => void;
   formattedClock: string;
 }
-
-const SPEEDS: SimSpeed[] = [1, 2, 5, 10, 20];
 
 export const FloorToolbar: React.FC<Props> = ({
   viewMode,
@@ -63,7 +61,7 @@ export const FloorToolbar: React.FC<Props> = ({
         {simSpeed === 0 ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
         {simSpeed === 0 ? 'Simular' : 'Pausar'}
       </button>
-      {SPEEDS.map((spd) => (
+      {SIM_SPEED_OPTIONS.map((spd) => (
         <button
           key={spd}
           type="button"

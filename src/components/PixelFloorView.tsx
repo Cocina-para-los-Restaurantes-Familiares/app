@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useKitchen } from '../context/KitchenContext';
 import { computeTableMetrics, formatSimClock } from '../utils/floorMetrics';
 
@@ -25,11 +25,42 @@ const TABLE_SPOTS: Record<number, { x: number; y: number; label: string }> = {
   8: { x: 340, y: 240, label: 'M8' },
 };
 
-const PASS_POINTS: Point[] = [
-  { x: 90, y: 118 },
-  { x: 200, y: 118 },
-  { x: 310, y: 118 },
-];
+const WAITER_ROUTES = [
+  {
+    pass: { x: 90, y: 133 },
+    patrol: [{ x: 108, y: 135 }, { x: 108, y: 205 }, { x: 30, y: 205 }, { x: 30, y: 135 }],
+  },
+  {
+    pass: { x: 310, y: 133 },
+    patrol: [{ x: 293, y: 136 }, { x: 293, y: 209 }, { x: 375, y: 209 }, { x: 375, y: 136 }],
+  },
+] as const;
+
+interface ReadyTable {
+  spot: Point;
+  signature: string;
+}
+
+interface Waiter extends Point {
+  station: typeof WAITER_ROUTES[number];
+  phase: 'patrol' | 'pickup' | 'delivery' | 'return';
+  patrolIndex: number;
+  route: Point[];
+  job: (ReadyTable & { tableId: string }) | null;
+}
+
+function createWaiters(): Waiter[] {
+  return WAITER_ROUTES.map((station) => ({
+    ...station.patrol[0], station, phase: 'patrol', patrolIndex: 1, route: [], job: null,
+  }));
+}
+
+function routeToTable(pass: Point, spot: Point): Point[] {
+  if (spot.y < 200) return [{ x: spot.x, y: pass.y }, { x: spot.x, y: spot.y - 29 }];
+  const aisle = spot.x + (pass.x > spot.x ? 44 : -44);
+  const tableY = spot.y - 32;
+  return [{ x: aisle, y: pass.y }, { x: aisle, y: tableY }, { x: spot.x, y: tableY }];
+}
 
 const PixelSprite: React.FC<{
   x: number;
@@ -93,149 +124,143 @@ const PixelSprite: React.FC<{
 };
 
 export const PixelFloorView: React.FC = () => {
-  const { state, simMinute, focusedEntity, setFocusedEntity, recordWaiterDelivery, demoActive, mutate } = useKitchen();
-  const [tickCount, setTickCount] = useState(0);
-  const [waiters, setWaiters] = useState<
-    Array<{
-      id: string;
-      x: number;
-      y: number;
-      carrying: 'ticket' | 'plate' | null;
-      phase: 'standby' | 'to_pass' | 'to_table';
-      targetTableId: string | null;
-      targetTableNum: number | null;
-    }>
-  >([
-    { id: 'Mozo 1', x: 110, y: 140, carrying: null, phase: 'standby', targetTableId: null, targetTableNum: null },
-    { id: 'Mozo 2', x: 290, y: 140, carrying: null, phase: 'standby', targetTableId: null, targetTableNum: null },
-  ]);
+  const {
+    state, simMinute, simSpeed, maxSimTime, focusedEntity, setFocusedEntity,
+    recordWaiterDelivery, demoActive, mutate,
+  } = useKitchen();
+  const [animationFrame, setAnimationFrame] = useState(0);
+  const tickCount = Math.floor(animationFrame / 3);
+  const [waiters, setWaiters] = useState(createWaiters);
   const [chefX, setChefX] = useState(200);
-  const deliveredSignaturesRef = useRef<Map<string, string>>(new Map());
+  const waitersRef = useRef(waiters);
+  const previousMinute = useRef(simMinute);
+  const deliveredSignatures = useRef(new Map<string, string>());
 
   const tableStats = useMemo(() => computeTableMetrics(state, simMinute), [state, simMinute]);
-
-  // Rutas reales: el mozo azul solo sube al PASE cuando hay platos listos no entregados aún
   const readyTables = useMemo(() => {
-    if (!state) return [];
-    return state.tables.filter((t) => {
-      const m = tableStats.get(t.id);
-      if (!m || !m.hasReadyPass) return false;
-      const sig = `${m.readyUnits}-${m.readyOps}`;
-      return deliveredSignaturesRef.current.get(t.id) !== sig;
-    });
-  }, [state, tableStats]);
-
-  // Limpiar firma si la mesa vuelve a tener nuevos platos listos o pasa a libre
-  useEffect(() => {
-    if (!state) return;
-    for (const t of state.tables) {
-      const m = tableStats.get(t.id);
-      if (!m || (!m.hasReadyPass && m.readyOps === 0)) {
-        deliveredSignaturesRef.current.delete(t.id);
-      }
+    const ready = new Map<string, ReadyTable>();
+    if (!state) return ready;
+    for (const table of state.tables) {
+      const spot = TABLE_SPOTS[table.table_number];
+      if (!spot || !tableStats.get(table.id)?.hasReadyPass) continue;
+      const units = state.orders
+        .filter((order) => order.table_id === table.id && order.status !== 'cancelado' && order.status !== 'entregado')
+        .flatMap((order) => order.units)
+        .filter((unit) => unit.status === 'lista')
+        .map((unit) => unit.id)
+        .sort();
+      if (units.length > 0) ready.set(table.id, { spot, signature: units.join(',') });
     }
+    return ready;
   }, [state, tableStats]);
 
-  useEffect(() => {
-    let rafId = 0;
-    let lastStepTs = performance.now();
+  const animate = useEffectEvent((now: number, elapsedMs: number) => {
+    if (simMinute < previousMinute.current) {
+      waitersRef.current = createWaiters();
+      deliveredSignatures.current.clear();
+      setWaiters(waitersRef.current);
+    }
+    previousMinute.current = simMinute;
+    if (!state || (simSpeed === 0 && simMinute > 0 && simMinute < maxSimTime)) return;
 
-    const loop = (now: number) => {
-      if (now - lastStepTs >= 90) {
-        lastStepTs = now;
-        setTickCount((c) => c + 1);
-        setChefX(200 + Math.round(Math.sin(now / 1200) * 48));
+    setAnimationFrame((frame) => frame + 1);
+    setChefX(200 + Math.round(Math.sin(now / 1200) * 48));
+    for (const tableId of deliveredSignatures.current.keys()) {
+      if (!readyTables.has(tableId)) deliveredSignatures.current.delete(tableId);
+    }
 
-        setWaiters((prev) => {
-          const claimedTables = new Set(
-            prev.map((p) => p.targetTableId).filter((id): id is string => Boolean(id))
-          );
-
-          return prev.map((w, idx) => {
-            const standbyX = idx === 0 ? 110 : 290;
-            const standbyY = 140;
-
-            if (w.phase === 'standby') {
-              const available = readyTables.filter((t) => !claimedTables.has(t.id));
-              const assigned = available[0] ?? (claimedTables.size === 0 ? readyTables[idx % Math.max(1, readyTables.length)] : undefined);
-              if (assigned) {
-                claimedTables.add(assigned.id);
-                return {
-                  ...w,
-                  phase: 'to_pass',
-                  targetTableId: assigned.id,
-                  targetTableNum: assigned.table_number,
-                  carrying: null,
-                };
-              }
-              const dx = standbyX - w.x;
-              const dy = standbyY - w.y;
-              if (Math.hypot(dx, dy) < 2.5) return { ...w, x: standbyX, y: standbyY, carrying: null };
-              const dist = Math.hypot(dx, dy);
-              return { ...w, x: w.x + (dx / dist) * 3.0, y: w.y + (dy / dist) * 3.0, carrying: null };
-            }
-
-            if (w.phase === 'to_pass') {
-              const passPt = PASS_POINTS[idx % PASS_POINTS.length] ?? { x: 200, y: 118 };
-              const tx = passPt.x;
-              const ty = passPt.y + 12;
-              const dx = tx - w.x;
-              const dy = ty - w.y;
-              const dist = Math.hypot(dx, dy);
-              if (dist < 3) {
-                return { ...w, x: tx, y: ty, phase: 'to_table', carrying: 'plate' };
-              }
-              return { ...w, x: w.x + (dx / dist) * 3.4, y: w.y + (dy / dist) * 3.4 };
-            }
-
-            // to_table: llevar el plato desde el pase hasta la mesa correspondiente
-            const spot = TABLE_SPOTS[w.targetTableNum ?? idx + 1] ?? { x: 156, y: 174 };
-            const tx = spot.x;
-            const ty = spot.y - 22;
-            const dx = tx - w.x;
-            const dy = ty - w.y;
-            const dist = Math.hypot(dx, dy);
-            if (dist < 3) {
-              if (w.targetTableId) {
-                const m = tableStats.get(w.targetTableId);
-                if (m) {
-                  deliveredSignaturesRef.current.set(w.targetTableId, `${m.readyUnits}-${m.readyOps}`);
-                }
-                recordWaiterDelivery(w.targetTableId);
-                if (demoActive && state) {
-                  const readyOrder = state.orders.find(
-                    (o) => o.table_id === w.targetTableId && o.status === 'listo_despacho'
-                  );
-                  if (readyOrder) {
-                    void mutate({
-                      url: `/api/orders/${readyOrder.id}/deliver`,
-                      body: { expectedKitchenVersion: state.kitchenVersion },
-                      queueableOffline: false,
-                      label: `Entrega automática ${readyOrder.table_label}`,
-                    });
-                  }
-                }
-              }
-              return {
-                ...w,
-                x: tx,
-                y: ty,
-                phase: 'standby',
-                carrying: null,
-                targetTableId: null,
-                targetTableNum: null,
-              };
-            }
-            return { ...w, x: w.x + (dx / dist) * 3.4, y: w.y + (dy / dist) * 3.4 };
-          });
-        });
+    const claimed = new Set(waitersRef.current.flatMap((waiter) => waiter.job ? [waiter.job.tableId] : []));
+    const stride = elapsedMs / 1000 * (simSpeed > 0 ? Math.min(110, 42 + simSpeed * 3.4) : 42);
+    const nextWaiters = waitersRef.current.map((waiter): Waiter => {
+      const { station } = waiter;
+      if (waiter.phase === 'patrol') {
+        for (const [tableId, table] of readyTables) {
+          if (claimed.has(tableId) || deliveredSignatures.current.get(tableId) === table.signature) continue;
+          claimed.add(tableId);
+          return {
+            ...waiter,
+            phase: 'pickup',
+            route: [
+              ...(waiter.y > 145 ? [{ x: station.patrol[0].x, y: waiter.y }] : []),
+              { x: station.patrol[0].x, y: station.pass.y },
+              station.pass,
+            ],
+            job: { tableId, ...table },
+          };
+        }
       }
-      rafId = requestAnimationFrame(loop);
-    };
 
-    rafId = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(rafId);
-  }, [readyTables, recordWaiterDelivery, tableStats, demoActive, state, mutate]);
+      const destination = waiter.route[0] ?? station.patrol[waiter.patrolIndex] ?? station.patrol[0];
+      const distance = Math.hypot(destination.x - waiter.x, destination.y - waiter.y);
+      if (distance > stride) {
+        return {
+          ...waiter,
+          x: waiter.x + (destination.x - waiter.x) * stride / distance,
+          y: waiter.y + (destination.y - waiter.y) * stride / distance,
+        };
+      }
+
+      const arrived = { ...waiter, ...destination, route: waiter.route.slice(1) };
+      if (arrived.route.length > 0) return arrived;
+      if (arrived.phase === 'pickup' && arrived.job) {
+        const ready = readyTables.get(arrived.job.tableId);
+        if (ready) {
+          return {
+            ...arrived,
+            phase: 'delivery',
+            route: routeToTable(station.pass, ready.spot),
+            job: { tableId: arrived.job.tableId, ...ready },
+          };
+        }
+      }
+      if (arrived.phase === 'delivery' && arrived.job) {
+        const { tableId, spot, signature } = arrived.job;
+        if (readyTables.has(tableId)) deliveredSignatures.current.set(tableId, signature);
+        recordWaiterDelivery(tableId);
+        if (demoActive && simMinute === 0) {
+          const order = state.orders.find((item) => item.table_id === tableId && item.status === 'listo_despacho');
+          if (order) {
+            void mutate({
+              url: `/api/orders/${order.id}/deliver`,
+              body: { expectedKitchenVersion: state.kitchenVersion },
+              queueableOffline: false,
+              label: `Entrega automática ${order.table_label}`,
+            });
+          }
+        }
+        return {
+          ...arrived,
+          phase: 'return',
+          route: [...routeToTable(station.pass, spot).slice(0, -1).reverse(), station.pass],
+          job: null,
+        };
+      }
+      return {
+        ...arrived,
+        phase: 'patrol',
+        job: null,
+        patrolIndex: arrived.phase === 'patrol' ? (arrived.patrolIndex + 1) % station.patrol.length : 0,
+      };
+    });
+
+    waitersRef.current = nextWaiters;
+    setWaiters(nextWaiters);
+  });
+
+  useEffect(() => {
+    let frameId = 0;
+    let lastFrame = performance.now();
+    const loop = (now: number) => {
+      const elapsed = now - lastFrame;
+      if (elapsed >= 32) {
+        lastFrame = now;
+        animate(now, Math.min(elapsed, 100));
+      }
+      frameId = requestAnimationFrame(loop);
+    };
+    frameId = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(frameId);
+  }, []);
 
   if (!state) return null;
 
@@ -488,14 +513,14 @@ export const PixelFloorView: React.FC = () => {
             const isWaiterFocused = focusedEntity?.kind === 'waiter' && focusedEntity.waiterIndex === idx;
             return (
               <PixelSprite
-                key={w.id}
+                key={idx}
                 x={w.x}
                 y={w.y}
                 shirtColor="#2563eb"
                 highlightColor="#38bdf8"
                 hatColor="#60a5fa"
                 stepPhase={tickCount + idx}
-                carrying={w.carrying}
+                carrying={w.phase === 'delivery' ? 'plate' : null}
                 label={`M${idx + 1}`}
                 focused={isWaiterFocused}
                 onClick={() =>
