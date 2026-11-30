@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import qrcodeTerminal from 'qrcode-terminal';
 import { getDb } from './db/connection.js';
+import { importKitchenTimingsDataset } from './db/import-kitchen-timings-dataset.js';
 import { seedDatabaseIfEmpty } from './db/seed.js';
 import { RetrainFmModelUseCase } from './contexts/planning/application/retrain-fm-model.use-case.js';
 import { SqlitePlanningRepository } from './contexts/planning/infrastructure/sqlite-planning.repository.js';
@@ -21,11 +22,12 @@ async function bootstrap() {
   // 1. Inicializar SQLite + schema.sql + semilla reproducible + purga + FM de 2.º orden
   const db = getDb();
   await seedDatabaseIfEmpty(db);
+  const importedDatasetRows = importKitchenTimingsDataset(db);
   purgeControlTables(db);
 
   const planningRepo = new SqlitePlanningRepository(db);
   let fm = planningRepo.getActiveFmModel()?.metrics;
-  if (!fm) {
+  if (!fm || importedDatasetRows > 0) {
     fm = new RetrainFmModelUseCase(planningRepo).execute();
   }
 
