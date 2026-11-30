@@ -1,6 +1,6 @@
 import React, { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { useKitchen } from '../context/KitchenContext';
-import { computeTableMetrics, formatSimClock } from '../utils/floorMetrics';
+import { computeTableMetrics } from '../utils/floorMetrics';
 
 interface Point {
   x: number;
@@ -270,10 +270,10 @@ export const PixelFloorView: React.FC = () => {
         <div>
           <h3 className="font-display text-sm font-bold text-white flex items-center gap-2">
             <span className="inline-block h-2.5 w-2.5 bg-sky-400" />
-            Vista Cenital 8-Bit — Mozos, Cocineros y Salón
+            Vista 8-bit
           </h3>
           <p className="text-[11px] text-slate-400">
-            Clic en estación o mesa para inspeccionar en ambos planos (t = {formatSimClock(simMinute)} / {simMinute.toFixed(1)}m)
+            Selecciona una mesa, estación o mozo para ver su detalle.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
@@ -293,7 +293,7 @@ export const PixelFloorView: React.FC = () => {
         <svg
           viewBox="0 0 400 285"
           shapeRendering="crispEdges"
-          className="w-full min-w-[540px] rounded-xl border border-slate-800 bg-[#0b1220]"
+          className="mx-auto w-full min-w-[390px] max-w-3xl rounded-xl border border-slate-800 bg-[#0b1220]"
           role="img"
           aria-label="Vista cenital 8-bit de cocina y salón"
         >
