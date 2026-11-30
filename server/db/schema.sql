@@ -287,6 +287,29 @@ CREATE TABLE IF NOT EXISTS fm_training_records (
   FOREIGN KEY (station_id) REFERENCES stations(id) ON DELETE CASCADE
 );
 
+-- Filas importadas desde datasets externos; no dependen del catálogo local.
+CREATE TABLE IF NOT EXISTS fm_external_training_records (
+  source_key TEXT PRIMARY KEY,
+  dish_id TEXT NOT NULL,
+  station_id TEXT NOT NULL,
+  step_family TEXT NOT NULL,
+  course_wave INTEGER NOT NULL,
+  quantity_or_batch REAL NOT NULL,
+  concurrent_station_load INTEGER NOT NULL,
+  kitchen_saturation_ratio REAL NOT NULL,
+  peak_period TEXT NOT NULL CHECK (peak_period IN ('valle', 'hora_punta')),
+  base_duration_minutes REAL NOT NULL,
+  actual_duration_minutes REAL NOT NULL,
+  data_origin TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS fm_import_batches (
+  dataset_version TEXT PRIMARY KEY,
+  rows_count INTEGER NOT NULL,
+  imported_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS fm_model_states (
   id TEXT PRIMARY KEY,
   model_version TEXT NOT NULL,

@@ -32,7 +32,7 @@ export class SqlitePlanningRepository implements PlanningRepository {
       actual_duration_minutes: number;
     }>;
 
-    return rows.map((r) => ({
+    const localRows = rows.map((r) => ({
       dishId: r.dish_id,
       stationId: r.station_id,
       courseWave: Number(r.course_wave),
@@ -41,6 +41,41 @@ export class SqlitePlanningRepository implements PlanningRepository {
       peakPeriod: r.peak_period,
       actualDurationMinutes: Number(r.actual_duration_minutes),
     }));
+    const externalRows = this.db
+      .prepare(
+        `SELECT dish_id, station_id, step_family, course_wave, quantity_or_batch,
+                concurrent_station_load, kitchen_saturation_ratio, peak_period,
+                base_duration_minutes, actual_duration_minutes
+         FROM fm_external_training_records ORDER BY source_key`
+      )
+      .all() as Array<{
+      dish_id: string;
+      station_id: string;
+      step_family: FmTrainingRow['stepFamily'];
+      course_wave: number;
+      quantity_or_batch: number;
+      concurrent_station_load: number;
+      kitchen_saturation_ratio: number;
+      peak_period: 'valle' | 'hora_punta';
+      base_duration_minutes: number;
+      actual_duration_minutes: number;
+    }>;
+
+    return [
+      ...localRows,
+      ...externalRows.map((r) => ({
+        dishId: r.dish_id,
+        stationId: r.station_id,
+        stepFamily: r.step_family,
+        courseWave: Number(r.course_wave),
+        quantityOrBatch: Number(r.quantity_or_batch),
+        concurrentStationLoad: Number(r.concurrent_station_load),
+        kitchenSaturationRatio: Number(r.kitchen_saturation_ratio),
+        peakPeriod: r.peak_period,
+        baseDurationMinutes: Number(r.base_duration_minutes),
+        actualDurationMinutes: Number(r.actual_duration_minutes),
+      })),
+    ];
   }
 
   saveTrainedFmModel(metrics: FmMetrics, weights: FmModelWeights): void {

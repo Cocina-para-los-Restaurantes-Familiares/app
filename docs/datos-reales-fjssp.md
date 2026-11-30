@@ -21,3 +21,9 @@ La replanificación habitual lee de SQLite el orden de los pasos, una duración 
 - [Planificador FJSSP](../server/contexts/planning/domain/fjssp-planner.service.ts)
 - [Consulta SQLite](../server/contexts/planning/infrastructure/sqlite-planning.repository.ts)
 - [Experimento controlado](../server/contexts/simulation/domain/controlled-experiment.service.ts)
+
+## Dataset de tiempos importado
+
+Al iniciar, el servidor importa una sola vez `restaurant-kitchen-ticket-timings-dataset-v1-sql-sqlite.sql` a `fm_external_training_records` y reentrena el FM con esas filas junto con los registros locales. Se usan `cook_seconds` como duración observada y `target_seconds` como referencia de receta; `pass_wait_seconds` no se suma al tiempo de cocción. Los platos y estaciones externos conservan IDs propios, separados del catálogo operativo.
+
+Este archivo declara que sus datos son sintéticos. Como no registra oleada, capacidad de estación ni carga de cocina en cada instante, la importación asigna la oleada 2, infiere carga por cocciones simultáneas en la estación, y marca hora punta según la hora de inicio. Estas variables son aproximaciones para poder aprovechar los tiempos; no equivalen a mediciones de capacidad o saturación real.
