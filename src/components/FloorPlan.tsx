@@ -44,7 +44,7 @@ const PASS_Y = 185;
 
 export const FloorPlan: React.FC = () => {
   const { state, simMinute, setSimMinute, simSpeed, setSimSpeed, maxSimTime, focusedEntity, setFocusedEntity } = useKitchen();
-  const [viewMode, setViewMode] = useState<'ambos' | 'pixel' | 'tecnico'>('ambos');
+  const [viewMode, setViewMode] = useState<'ambos' | 'pixel' | 'tecnico'>('pixel');
   const [scenarioOpened, setScenarioOpened] = useState(false);
   const pathRefs = useRef<Record<string, SVGPathElement | null>>({});
   const [runnerDots, setRunnerDots] = useState<
@@ -128,9 +128,7 @@ export const FloorPlan: React.FC = () => {
     <div className="space-y-3">
       {/* Selector de vista + Reloj de simulación en vivo */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-800 bg-slate-900/75 px-4 py-2.5">
-        <span className="font-display text-xs font-bold text-slate-200">
-          Visualización de Planta en Tiempo Real
-        </span>
+        <h2 className="font-display text-lg font-semibold text-white">Plano de cocina</h2>
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-slate-800 bg-slate-950 px-2.5 py-1">
             <span className="font-mono text-[11px] font-bold text-amber-400">
@@ -195,6 +193,7 @@ export const FloorPlan: React.FC = () => {
             <button
               key={opt.id}
               type="button"
+              aria-pressed={viewMode === opt.id}
               onClick={() => setViewMode(opt.id)}
               className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 viewMode === opt.id
@@ -238,18 +237,8 @@ export const FloorPlan: React.FC = () => {
         </div>
       )}
 
-      <details
-        className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/75 p-3"
-        onToggle={(event) => { if (event.currentTarget.open) setScenarioOpened(true); }}
-      >
-        <summary className="w-fit cursor-pointer rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-500">
-          Comparar mesas, personal y equipos
-        </summary>
-        {scenarioOpened && <ResourceScenarioPanel state={state} />}
-      </details>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-        <div className={`lg:col-span-8 grid gap-4 ${viewMode === 'ambos' ? 'grid-cols-1 xl:grid-cols-2' : 'grid-cols-1'}`}>
+      <div className={`grid items-start gap-4 ${focusedEntity ? 'xl:grid-cols-[minmax(0,1fr)_minmax(16rem,22rem)]' : ''}`}>
+        <div className={`grid min-w-0 gap-4 ${viewMode === 'ambos' && !focusedEntity ? '2xl:grid-cols-2' : ''}`}>
         {showPixel && <PixelFloorView />}
         {showTecnico && (
           <div className="rounded-2xl border border-slate-800 bg-slate-900/75 p-4 space-y-3">
@@ -547,10 +536,23 @@ export const FloorPlan: React.FC = () => {
           </div>
         )}
         </div>
-        <div className="lg:col-span-4">
-          <FloorDetailPanel />
-        </div>
+        {focusedEntity && <div className="min-w-0"><FloorDetailPanel /></div>}
       </div>
+      {!focusedEntity && (
+        <details className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+          <summary className="w-fit cursor-pointer text-sm font-semibold text-slate-200">Detalle de mesas</summary>
+          <div className="mt-3"><FloorDetailPanel /></div>
+        </details>
+      )}
+      <details
+        className="space-y-3 rounded-xl border border-slate-800 bg-slate-900/60 p-3"
+        onToggle={(event) => { if (event.currentTarget.open) setScenarioOpened(true); }}
+      >
+        <summary className="w-fit cursor-pointer text-sm font-semibold text-slate-200">
+          Comparar mesas, personal y equipos
+        </summary>
+        {scenarioOpened && <ResourceScenarioPanel state={state} />}
+      </details>
     </div>
   );
 };

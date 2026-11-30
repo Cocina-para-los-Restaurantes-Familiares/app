@@ -27,7 +27,7 @@ interface Props {
   demoTab?: string | null;
 }
 
-type DuenoTab = 'resumen' | 'roi' | 'equipo' | 'auditoria' | 'gantt';
+type DuenoTab = 'resumen' | 'cocina' | 'mesas' | 'roi' | 'equipo' | 'auditoria' | 'gantt';
 type AdminTab = 'operacion' | 'carta' | 'personal' | 'reportes';
 type KpiKey = 'comandas' | 'facturacion' | 'rotacion' | 'fm';
 type EquipoSubTab = 'alta' | 'directorio' | 'matriz';
@@ -42,7 +42,7 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
 
   useEffect(() => {
     if (!demoTab) return;
-    if (isDueno && ['resumen', 'roi', 'equipo', 'auditoria', 'gantt'].includes(demoTab)) {
+    if (isDueno && ['resumen', 'cocina', 'mesas', 'roi', 'equipo', 'auditoria', 'gantt'].includes(demoTab)) {
       setDuenoTab(demoTab as DuenoTab);
     } else if (!isDueno && ['operacion', 'carta', 'personal', 'reportes'].includes(demoTab)) {
       setAdminTab(demoTab as AdminTab);
@@ -98,32 +98,37 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
 
   if (isDueno) {
     const duenoTabs: { id: DuenoTab; label: string }[] = [
-      { id: 'resumen', label: '1. Resumen Ejecutivo' },
-      { id: 'roi', label: '2. Rendimiento & ROI' },
-      { id: 'equipo', label: '3. Equipo & Permisos' },
-      { id: 'auditoria', label: '4. Auditoría & Trazabilidad' },
-      { id: 'gantt', label: '5. Gantt Global en Vivo' },
+      { id: 'resumen', label: 'Resumen' },
+      { id: 'cocina', label: 'Cocina' },
+      { id: 'mesas', label: 'Mesas' },
+      { id: 'gantt', label: 'Planificación' },
+      { id: 'roi', label: 'Rendimiento' },
+      { id: 'equipo', label: 'Equipo' },
+      { id: 'auditoria', label: 'Auditoría' },
     ];
 
     return (
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+        <nav aria-label="Panel del dueño" className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-slate-800">
           {duenoTabs.map((t) => (
             <button
               key={t.id}
+              type="button"
+              aria-current={duenoTab === t.id ? 'page' : undefined}
               data-demo-target={`dueno-tab-${t.id}`}
               onClick={() => setDuenoTab(t.id)}
-              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                duenoTab === t.id ? 'bg-amber-500 text-slate-950' : 'bg-slate-900 text-slate-300 hover:bg-slate-800'
+              className={`border-b-2 px-3 py-2.5 text-sm font-medium transition ${
+                duenoTab === t.id ? 'border-amber-400 text-amber-300' : 'border-transparent text-slate-400 hover:text-white'
               }`}
             >
               {t.label}
             </button>
           ))}
-        </div>
+        </nav>
 
         {duenoTab === 'resumen' && (
           <div className="space-y-5">
+            <h2 className="font-display text-xl font-semibold text-white">Resumen del turno</h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <button
                 type="button"
@@ -139,7 +144,7 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
                   <Activity className="h-4 w-4 text-amber-400" />
                 </div>
                 <div className="mt-2 font-mono text-2xl font-bold text-white">{totalOrders}</div>
-                <div className="text-xs text-slate-400">{deliveredOrders} entregadas • Clic para desglose</div>
+                <div className="text-xs text-slate-400">{deliveredOrders} entregadas</div>
               </button>
 
               <button
@@ -165,7 +170,7 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
 
               <button
                 type="button"
-                onClick={() => setSelectedKpi((k) => (k === 'rotacion' ? null : 'rotacion'))}
+                onClick={() => { setSelectedKpi('rotacion'); setDuenoTab('mesas'); }}
                 className={`text-left rounded-2xl border p-4 transition ${
                   selectedKpi === 'rotacion'
                     ? 'border-sky-500 bg-sky-500/10'
@@ -179,7 +184,7 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
                 <div className="mt-2 font-mono text-2xl font-bold text-sky-300">
                   {occupiedTables}/{state.tables.length}
                 </div>
-                <div className="text-xs text-slate-400">Mesas activas ahora • Clic para resaltar</div>
+                <div className="text-xs text-slate-400">Ver estado del salón</div>
               </button>
 
               <button
@@ -307,44 +312,53 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
               </div>
             )}
 
-            <StationControlStrip compact />
-
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
-              <h3 className="font-display text-sm font-bold text-white mb-3">Resumen de Mesas y Estado de Salón</h3>
-              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                {state.tables.map((t) => {
-                  const isHighlighted =
-                    selectedKpi === 'rotacion' && (t.status === 'ocupada' || t.status === 'por_entregar');
-                  return (
-                    <div
-                      key={t.id}
-                      className={`rounded-xl border p-3 transition ${
-                        isHighlighted
-                          ? 'border-sky-400 bg-sky-500/15 ring-2 ring-sky-400/50'
-                          : 'border-slate-800 bg-slate-950/70'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between">
-                        <span className="font-display text-sm font-bold text-white">{t.label}</span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                            t.status === 'por_entregar'
-                              ? 'bg-rose-500/20 text-rose-300'
-                              : t.status === 'ocupada'
-                                ? 'bg-amber-500/20 text-amber-300'
-                                : 'bg-emerald-500/20 text-emerald-300'
-                          }`}
-                        >
-                          {t.status}
-                        </span>
-                      </div>
-                      <div className="mt-1 text-[11px] text-slate-400">Capacidad: {t.seats} pers.</div>
+          </div>
+        )}
+        {duenoTab === 'mesas' && (
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/70 p-5">
+            <h2 className="mb-4 font-display text-lg font-semibold text-white">Estado del salón</h2>
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {state.tables.map((t) => {
+                const isHighlighted =
+                  selectedKpi === 'rotacion' && (t.status === 'ocupada' || t.status === 'por_entregar');
+                return (
+                  <div
+                    key={t.id}
+                    className={`rounded-xl border p-3 transition ${
+                      isHighlighted
+                        ? 'border-sky-400 bg-sky-500/15 ring-2 ring-sky-400/50'
+                        : 'border-slate-800 bg-slate-950/70'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="font-display text-sm font-bold text-white">{t.label}</span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          t.status === 'por_entregar'
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : t.status === 'ocupada'
+                              ? 'bg-amber-500/20 text-amber-300'
+                              : 'bg-emerald-500/20 text-emerald-300'
+                        }`}
+                      >
+                        {t.status}
+                      </span>
                     </div>
-                  );
-                })}
-              </div>
+                    <div className="mt-1 text-[11px] text-slate-400">Capacidad: {t.seats} pers.</div>
+                  </div>
+                );
+              })}
             </div>
+          </div>
+        )}
+
+        {duenoTab === 'cocina' && (
+          <div className="space-y-4">
             <FloorPlan />
+            <details className="rounded-xl border border-slate-800 bg-slate-900/60 p-3">
+              <summary className="w-fit cursor-pointer text-sm font-semibold text-slate-200">Control de estaciones y personal</summary>
+              <div className="mt-3"><StationControlStrip compact /></div>
+            </details>
           </div>
         )}
 
