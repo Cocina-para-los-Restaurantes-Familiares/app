@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "concurrently -n API,WEB -c cyan,magenta \"tsx watch server/index.ts\" \"vite\"",
     "build:client": "vite build",
-    "build:server": "tsc -p tsconfig.server.json && node -e \"require('node:fs').copyFileSync('server/db/schema.sql', 'dist-server/db/schema.sql')\"",
+    "build:server": "tsc -p tsconfig.server.json && node -e \"const fs = require('node:fs'); fs.copyFileSync('server/db/schema.sql', 'dist-server/db/schema.sql'); fs.mkdirSync('dist-server/docs', { recursive: true }); fs.copyFileSync('docs/restaurant-kitchen-ticket-timings-dataset-v1-sql-sqlite.sql', 'dist-server/docs/restaurant-kitchen-ticket-timings-dataset-v1-sql-sqlite.sql')\"",
     "build": "npm run build:client && npm run build:server",
     "start": "node -e \"process.env.NODE_ENV = 'production'; import('./dist-server/index.js')\"",
     "start:dev": "tsx server/index.ts",
