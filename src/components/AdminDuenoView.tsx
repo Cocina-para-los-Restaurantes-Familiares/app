@@ -524,7 +524,7 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
       </div>
 
       {adminTab === 'operacion' && (
-        <div className="space-y-5">
+        <div data-demo-target="admin-operacion" className="space-y-5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4">
               <div className="text-xs text-slate-400">Pedidos Activos en Cocina</div>

@@ -1,6 +1,30 @@
-import { KitchenOperation, Order } from '../types';
+import { KitchenOperation, Order, RoleCode } from '../types';
 import { replanDemo, trainDemoModel } from '../modules/simulation/demo-planning.util';
-import type { DemoTurnState } from '../modules/simulation/demo-seed.fixture';
+import { createDemoTurnState, DEMO_ORDER, type DemoTurnState } from '../modules/simulation/demo-seed.fixture';
+
+export function createDemoForRole(role: RoleCode, stationId: string | null): DemoTurnState {
+  const initial = createDemoTurnState();
+  const order = role === 'mozo'
+    ? { ...DEMO_ORDER, tableId: 'tbl-2', dinersCount: 1, items: DEMO_ORDER.items.slice(0, 1) }
+    : DEMO_ORDER;
+  let state = applyDemoMutation(initial, '/api/orders', order);
+  if (role === 'cocinero' && stationId === 'st-parrilla') {
+    state = applyDemoMutation(state, '/api/stations/st-plancha/status', { status: 'fuera_servicio' });
+  }
+  const completedBeforeDemo = state.operations.filter((op) =>
+    role === 'mozo' || role === 'dueno' ||
+    (role === 'cocinero' && op.step_order === 1 && op.assigned_station_id !== stationId)
+  );
+  for (const op of completedBeforeDemo) {
+    state = applyDemoMutation(state, `/api/operations/${op.id}/start`);
+    state = applyDemoMutation(state, `/api/operations/${op.id}/complete`);
+  }
+  const firstOrder = state.orders[0];
+  if (role === 'dueno' && firstOrder) {
+    state = applyDemoMutation(state, `/api/orders/${firstOrder.id}/deliver`);
+  }
+  return state;
+}
 
 /**
  * Reducer local puro para el Modo Demo Guiada.
