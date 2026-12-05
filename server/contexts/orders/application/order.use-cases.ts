@@ -1,4 +1,4 @@
-import { NotFoundError } from '../../../shared/domain/domain-error.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../../shared/domain/domain-error.js';
 import {
   assertOrderCanBeCancelledPreStart,
   assertValidExceptionRequest,
@@ -45,6 +45,8 @@ export class ChangeOrderPriorityUseCase {
   constructor(private readonly repo: OrderRepository) {}
 
   execute(orderId: string, priorityLevel: number, reason: string, now: string): { level: number } {
+    if (!this.repo.findOrderById(orderId)) throw new NotFoundError('Pedido no encontrado');
+    if (!Number.isFinite(priorityLevel)) throw new ValidationError('Prioridad inválida');
     const clamped = clampPriorityLevel(priorityLevel);
     this.repo.updateOrderPriority(orderId, clamped, reason.trim(), now);
     return { level: clamped };
@@ -65,6 +67,10 @@ export class RequestExceptionUseCase {
     now: string;
   }): string {
     assertValidExceptionRequest(params.orderId, params.reason);
+    if (!this.repo.findOrderById(params.orderId)) throw new NotFoundError('Pedido no encontrado');
+    if (!['modificar', 'cancelar', 'urgencia'].includes(params.requestType)) {
+      throw new ValidationError('Tipo de excepción inválido');
+    }
     const id = this.idGen();
     this.repo.insertExceptionRequest({
       id,
@@ -91,6 +97,10 @@ export class ResolveExceptionUseCase {
     const ex = this.repo.findExceptionById(params.exceptionId);
     if (!ex) {
       throw new NotFoundError('Excepción no encontrada');
+    }
+    if (ex.status !== 'pendiente') throw new ConflictError('La excepción ya fue resuelta');
+    if (params.decision !== 'aprobada' && params.decision !== 'rechazada') {
+      throw new ValidationError('Decisión inválida');
     }
     this.repo.resolveExceptionRequest({
       exceptionId: params.exceptionId,

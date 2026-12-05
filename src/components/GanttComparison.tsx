@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { SIM_SPEED_OPTIONS } from '../app/providers/sim-clock.context';
 import { useKitchen } from '../context/KitchenContext';
+import { FmModelPanel } from '../modules/planning/ui/fm-model-panel';
 import { ScheduleAssignment, Station } from '../types';
 import { formatSimClock } from '../utils/floorMetrics';
 import { AlertTriangle, BarChart3, Clock, Columns2, Flame, Lock, Pause, Play, PlusCircle, RotateCcw, TrendingDown } from 'lucide-react';
@@ -121,7 +122,7 @@ const TimelineGrid: React.FC<{
                             width: `${widthPct}%`,
                             top: `${op.lane * 28 + 5}px`,
                           }}
-                          title={`${op.tableLabel} • ${op.dishName} (${op.operationName}) | ${op.plannedStartMin}m - ${op.plannedEndMin}m`}
+                          title={`${op.tableLabel} • ${op.dishName} (${op.operationName}) | ${op.plannedStartMin}m - ${op.plannedEndMin}m | ${op.predictionSource === 'fm_v1' ? 'Estimación FM' : 'Duración base'}: ${op.estimatedDurationMin} min`}
                           className={`absolute flex h-6 items-center gap-1 overflow-hidden rounded border px-1.5 text-[10px] font-semibold shadow-sm transition ${
                             isDone
                               ? 'border-emerald-500/60 bg-emerald-950/80 text-emerald-300 opacity-75'
@@ -168,9 +169,12 @@ export const GanttComparison: React.FC = () => {
 
   if (!schedule) {
     return (
-      <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-8 text-center text-slate-400">
-        <BarChart3 className="mx-auto mb-2 h-8 w-8 text-slate-500" />
-        <p className="text-sm">No hay planificación activa todavía. Crea un pedido o ejecuta el Modo Demo Hora Punta.</p>
+      <div className="space-y-4">
+        <FmModelPanel />
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-8 text-center text-slate-400">
+          <BarChart3 className="mx-auto mb-2 h-8 w-8 text-slate-500" />
+          <p className="text-sm">No hay planificación activa todavía. Crea un pedido o ejecuta el Modo Demo Hora Punta.</p>
+        </div>
       </div>
     );
   }
@@ -248,6 +252,8 @@ export const GanttComparison: React.FC = () => {
           <p className="mt-1 truncate text-xs text-slate-400">Disparador: {schedule.triggerEvent}</p>
         </div>
       </div>
+
+      <FmModelPanel assignments={activeAssignments} planLabel={viewMode === 'fifo' ? 'FIFO' : 'FJSSP'} />
 
       <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

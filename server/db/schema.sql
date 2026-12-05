@@ -1,7 +1,7 @@
 PRAGMA foreign_keys = ON;
 
 -- ============================================================================
--- 1. PERSONAL, CARGOS (6 ROLES) Y SESIONES LOCALES
+-- 1. PERSONAL, CARGOS (5 ROLES) Y SESIONES LOCALES
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS users (
@@ -25,7 +25,6 @@ CREATE TABLE IF NOT EXISTS user_roles (
       'dueno',
       'admin_local',
       'chef_ejecutivo',
-      'jefe_cocina',
       'cocinero',
       'mozo'
     )
@@ -45,7 +44,6 @@ CREATE TABLE IF NOT EXISTS sessions (
       'dueno',
       'admin_local',
       'chef_ejecutivo',
-      'jefe_cocina',
       'cocinero',
       'mozo'
     )

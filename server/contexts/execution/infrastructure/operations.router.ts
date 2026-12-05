@@ -16,8 +16,9 @@ export function createOperationsRouter(): Router {
   const router = Router();
 
   router.post('/operations/:id/start', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['cocinero', 'jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['cocinero', 'chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
+    const allowedStationId = actor.activeRole === 'cocinero' ? actor.activeStationId : undefined;
     const opId = String(req.params.id);
 
     executeIdempotentMutation(
@@ -29,7 +30,8 @@ export function createOperationsRouter(): Router {
         const result = new StartOperationUseCase(new SqliteOperationRepository(db)).execute(
           opId,
           actor.userId,
-          nowIso()
+          nowIso(),
+          allowedStationId
         );
         return buildAcceptedOutcome(db, clientMutationId, actor, {
           currentEntity: result.updatedEntity,
@@ -45,8 +47,9 @@ export function createOperationsRouter(): Router {
   });
 
   router.post('/operations/batch-start', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['cocinero', 'jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['cocinero', 'chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
+    const allowedStationId = actor.activeRole === 'cocinero' ? actor.activeStationId : undefined;
     const { stationId, batchKey } = req.body as { stationId: string; batchKey: string };
 
     if (!stationId || !batchKey) {
@@ -62,7 +65,7 @@ export function createOperationsRouter(): Router {
       (db, clientMutationId) => {
         const startedIds = new BatchStartOperationsUseCase(
           new SqliteOperationRepository(db)
-        ).execute(stationId, batchKey, actor.userId, nowIso());
+        ).execute(stationId, batchKey, actor.userId, nowIso(), allowedStationId);
 
         return buildAcceptedOutcome(db, clientMutationId, actor, {
           incrementKitchenVersion: startedIds.length > 0,
@@ -80,8 +83,9 @@ export function createOperationsRouter(): Router {
   });
 
   router.post('/operations/:id/complete', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['cocinero', 'jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['cocinero', 'chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
+    const allowedStationId = actor.activeRole === 'cocinero' ? actor.activeStationId : undefined;
     const opId = String(req.params.id);
 
     executeIdempotentMutation(
@@ -92,7 +96,7 @@ export function createOperationsRouter(): Router {
       (db, clientMutationId) => {
         const { actualMinutes } = new CompleteOperationUseCase(
           new SqliteOperationRepository(db)
-        ).execute(opId, actor.userId, nowIso());
+        ).execute(opId, actor.userId, nowIso(), allowedStationId);
 
         return buildAcceptedOutcome(db, clientMutationId, actor, {
           audit: {

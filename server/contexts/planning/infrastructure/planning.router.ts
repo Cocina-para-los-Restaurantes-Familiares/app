@@ -12,7 +12,7 @@ export function createPlanningRouter(): Router {
   const router = Router();
 
   router.post('/fm/retrain', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['chef_ejecutivo', 'jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
 
     executeIdempotentMutation(req, res, actor, '/api/fm/retrain', (db, clientMutationId) => {

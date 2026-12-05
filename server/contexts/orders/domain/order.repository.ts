@@ -88,7 +88,7 @@ export interface OrderRepository {
   }): void;
   findExceptionById(
     exceptionId: string
-  ): { id: string; orderId: string; requestType: ExceptionType } | null;
+  ): { id: string; orderId: string; requestType: ExceptionType; status: 'pendiente' | ExceptionDecision } | null;
   resolveExceptionRequest(params: {
     exceptionId: string;
     decision: ExceptionDecision;

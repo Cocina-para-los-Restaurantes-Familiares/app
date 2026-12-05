@@ -1,6 +1,8 @@
 import { ActorContext } from '../../../shared/domain/actor.vo.js';
-import { DomainError } from '../../../shared/domain/domain-error.js';
+import { ConflictError, DomainError } from '../../../shared/domain/domain-error.js';
 import { MutationAck } from '../../../types.js';
+
+export class RecordedVersionConflict extends ConflictError {}
 
 export interface MutationOutcome {
   httpStatus: number;
@@ -10,7 +12,7 @@ export interface MutationOutcome {
 
 export interface SyncMutationPort {
   getSystemState(): { kitchen_version: number; event_seq: number };
-  checkIdempotency(clientMutationId: string): MutationAck | null;
+  checkIdempotency(clientMutationId: string, userId: string, endpoint: string): MutationAck | null;
   saveIdempotency(
     clientMutationId: string,
     userId: string,
@@ -27,13 +29,17 @@ export function runIdempotentCoordinator(
   nowIsoFn: () => string,
   fn: () => MutationOutcome
 ): MutationOutcome {
-  const dup = port.checkIdempotency(clientMutationId);
-  if (dup) {
-    return { httpStatus: 200, ack: dup, broadcast: false };
-  }
-
   let outcome: MutationOutcome;
   try {
+    const previous = port.checkIdempotency(clientMutationId, actor.userId, endpoint);
+    if (previous) {
+      const isConflict = previous.status === 'conflict';
+      return {
+        httpStatus: isConflict ? 409 : 200,
+        ack: isConflict ? previous : { ...previous, status: 'duplicate' },
+        broadcast: false,
+      };
+    }
     outcome = fn();
   } catch (err) {
     if (err instanceof DomainError) {
@@ -49,7 +55,7 @@ export function runIdempotentCoordinator(
           reason: err.message,
           ...(err.details !== undefined ? { currentEntity: err.details } : {}),
         },
-        broadcast: false,
+        broadcast: err instanceof RecordedVersionConflict,
       };
     } else {
       throw err;

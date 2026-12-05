@@ -2,7 +2,6 @@ export type RoleCode =
   | 'dueno'
   | 'admin_local'
   | 'chef_ejecutivo'
-  | 'jefe_cocina'
   | 'cocinero'
   | 'mozo';
 
@@ -16,7 +15,6 @@ export const ROLE_LABELS: Record<RoleCode, string> = {
   dueno: 'Dueño',
   admin_local: 'Administrador',
   chef_ejecutivo: 'Chef Ejecutivo',
-  jefe_cocina: 'Jefe de Cocina',
   cocinero: 'Cocinero',
   mozo: 'Mozo',
 };

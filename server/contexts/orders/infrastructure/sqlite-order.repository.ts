@@ -81,7 +81,7 @@ export class SqliteOrderRepository implements OrderRepository {
   }
 
   getDishCatalogMap(): Map<string, OrderDishCatalogItem> {
-    const rows = this.db.prepare('SELECT id, default_course_wave FROM dishes').all() as Array<{
+    const rows = this.db.prepare('SELECT id, default_course_wave FROM dishes WHERE is_active = 1').all() as Array<{
       id: string;
       default_course_wave: number;
     }>;
@@ -258,14 +258,14 @@ export class SqliteOrderRepository implements OrderRepository {
 
   findExceptionById(
     exceptionId: string
-  ): { id: string; orderId: string; requestType: ExceptionType } | null {
+  ): { id: string; orderId: string; requestType: ExceptionType; status: 'pendiente' | ExceptionDecision } | null {
     const row = this.db
-      .prepare('SELECT id, order_id, request_type FROM exception_requests WHERE id = ?')
+      .prepare('SELECT id, order_id, request_type, status FROM exception_requests WHERE id = ?')
       .get(exceptionId) as
-      | { id: string; order_id: string; request_type: ExceptionType }
+      | { id: string; order_id: string; request_type: ExceptionType; status: 'pendiente' | ExceptionDecision }
       | undefined;
     if (!row) return null;
-    return { id: row.id, orderId: row.order_id, requestType: row.request_type };
+    return { id: row.id, orderId: row.order_id, requestType: row.request_type, status: row.status };
   }
 
   resolveExceptionRequest(params: {

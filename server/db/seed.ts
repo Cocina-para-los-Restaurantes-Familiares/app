@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { DISH_IDS } from '../contexts/catalog/domain/seed-menu.js';
 import { hashSecret, nowIso } from '../utils/crypto.js';
 
 export const STATION_IDS = {
@@ -6,15 +7,6 @@ export const STATION_IDS = {
   FREIDORA: 'st-freidora',
   PLANCHA: 'st-plancha',
   FRIOS: 'st-frios',
-} as const;
-
-export const DISH_IDS = {
-  CAUSA: 'dish-causa',
-  CEVICHE: 'dish-ceviche',
-  LOMO: 'dish-lomo',
-  MILANESA: 'dish-milanesa',
-  PARRILLADA: 'dish-parrillada',
-  POSTRE: 'dish-postre',
 } as const;
 
 /** PRNG determinístico Mulberry32 para dataset reproducible */
@@ -80,14 +72,13 @@ export async function seedDatabaseIfEmpty(db: DatabaseSync): Promise<void> {
         roles: [{ role: 'chef_ejecutivo', station: null }],
       },
       {
-        id: 'usr-jefe',
+        id: 'usr-chef-carlos',
         fullName: 'Carlos Mendoza',
-        username: 'carlos.jefe',
+        username: 'carlos.chef',
         pin: '4444',
         pass: 'cocina4444',
         defaultStation: STATION_IDS.PARRILLA,
         roles: [
-          { role: 'jefe_cocina', station: null },
           { role: 'chef_ejecutivo', station: null },
           { role: 'cocinero', station: STATION_IDS.PARRILLA },
         ],

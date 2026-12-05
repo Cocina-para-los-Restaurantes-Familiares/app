@@ -1,3 +1,4 @@
+import { ValidationError } from '../../../shared/domain/domain-error.js';
 import { FmPredictionInput, FmPredictionResult } from '../../planning/domain/fm.types.js';
 import { SCHEDULER_CONFIG } from '../../planning/domain/planning.config.js';
 import { computeKitchenSaturation } from '../domain/order.entity.js';
@@ -20,6 +21,22 @@ export class CreateOrderUseCase {
   ) {}
 
   execute(input: CreateOrderInput, now: string): string {
+    const dishMap = this.repo.getDishCatalogMap();
+    const stepsByDish = this.repo.getRecipeStepsByDishMap();
+    const items = input.items.map((item) => {
+      const dish = item && dishMap.get(item.dishId);
+      const steps = item && stepsByDish.get(item.dishId);
+      if (!dish || !steps?.length) {
+        throw new ValidationError('La comanda contiene un plato sin receta disponible');
+      }
+      if (!Number.isSafeInteger(item.quantity) || item.quantity < 1) {
+        throw new ValidationError('La cantidad del plato debe ser un entero positivo');
+      }
+      if (item.courseWave !== undefined && ![1, 2, 3].includes(item.courseWave)) {
+        throw new ValidationError('Oleada de servicio inválida');
+      }
+      return { item, dish, steps };
+    });
     const orderId = this.idGen();
 
     this.repo.insertOrder({
@@ -55,14 +72,7 @@ export class CreateOrderUseCase {
       SCHEDULER_CONFIG.peakSaturationThreshold
     );
 
-    const dishMap = this.repo.getDishCatalogMap();
-    const stepsByDish = this.repo.getRecipeStepsByDishMap();
-
-    for (const item of input.items) {
-      const dish = dishMap.get(item.dishId);
-      if (!dish) continue;
-
-      const steps = stepsByDish.get(item.dishId) ?? [];
+    for (const { item, dish, steps } of items) {
       const courseWave = item.courseWave ?? dish.defaultCourseWave;
       const qty = Math.max(1, Math.min(20, Number(item.quantity)));
 
