@@ -126,7 +126,7 @@ const PixelSprite: React.FC<{
 export const PixelFloorView: React.FC = () => {
   const {
     state, simMinute, simSpeed, maxSimTime, focusedEntity, setFocusedEntity,
-    recordWaiterDelivery, demoActive, mutate,
+    recordWaiterDelivery,
   } = useKitchen();
   const [animationFrame, setAnimationFrame] = useState(0);
   const tickCount = Math.floor(animationFrame / 3);
@@ -217,17 +217,6 @@ export const PixelFloorView: React.FC = () => {
         const { tableId, spot, signature } = arrived.job;
         if (readyTables.has(tableId)) deliveredSignatures.current.set(tableId, signature);
         recordWaiterDelivery(tableId);
-        if (demoActive && simMinute === 0) {
-          const order = state.orders.find((item) => item.table_id === tableId && item.status === 'listo_despacho');
-          if (order) {
-            void mutate({
-              url: `/api/orders/${order.id}/deliver`,
-              body: { expectedKitchenVersion: state.kitchenVersion },
-              queueableOffline: false,
-              label: `Entrega automática ${order.table_label}`,
-            });
-          }
-        }
         return {
           ...arrived,
           phase: 'return',

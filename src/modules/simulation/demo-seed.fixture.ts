@@ -1,6 +1,20 @@
-import { KitchenState } from '../../types';
+import type { ActiveFmModel } from '../../../server/contexts/planning/domain/fm.types';
+import type { KitchenState } from '../../types';
 
-export function createLocalDemoFallbackState(): KitchenState {
+export interface DemoTurnState extends KitchenState {
+  predictionModel: ActiveFmModel | null;
+}
+
+export const DEMO_ORDER = {
+  tableId: 'tbl-1',
+  dinersCount: 3,
+  items: [
+    { dishId: 'dish-ceviche', quantity: 1, courseWave: 1 },
+    { dishId: 'dish-lomo', quantity: 2, courseWave: 2 },
+  ],
+};
+
+export function createDemoTurnState(): DemoTurnState {
   const now = new Date().toISOString();
   return {
     kitchenVersion: 1,
@@ -65,15 +79,40 @@ export function createLocalDemoFallbackState(): KitchenState {
             id: 'rs-lomo-2',
             dish_id: 'dish-lomo',
             step_order: 2,
-            operation_name: 'Salteado al Wok / Parrilla',
-            batch_key: 'parrilla-lomo',
-            primary_station_id: 'st-parrilla',
-            primary_station_name: 'Parrilla',
-            fallback_station_id: 'st-plancha',
-            fallback_station_name: 'Plancha',
+            operation_name: 'Salteado de lomo',
+            batch_key: 'lomo-salteado',
+            primary_station_id: 'st-plancha',
+            primary_station_name: 'Plancha',
+            fallback_station_id: 'st-parrilla',
+            fallback_station_name: 'Parrilla',
             base_duration_minutes: 6,
             ingredients_summary: 'Lomo fino, cebolla, tomate, sillao',
             instructions: 'Flambear a fuego alto manteniendo jugo.',
+          },
+        ],
+      },
+      {
+        id: 'dish-suspiro',
+        code: 'SUSPIRO',
+        name: 'Suspiro Limeño',
+        category: 'Postres',
+        default_course_wave: 3,
+        price_pen: 18,
+        is_active: 1,
+        recipeSteps: [
+          {
+            id: 'rs-suspiro-1',
+            dish_id: 'dish-suspiro',
+            step_order: 1,
+            operation_name: 'Emplatado de suspiro',
+            batch_key: 'frios-suspiro',
+            primary_station_id: 'st-frios',
+            primary_station_name: 'Fríos/Emplatado',
+            fallback_station_id: null,
+            fallback_station_name: null,
+            base_duration_minutes: 3,
+            ingredients_summary: 'Manjar, merengue, canela',
+            instructions: 'Servir frío y terminar con merengue y canela.',
           },
         ],
       },
@@ -94,6 +133,7 @@ export function createLocalDemoFallbackState(): KitchenState {
     conflicts: [],
     latestSchedule: null,
     fmModel: null,
+    predictionModel: null,
     auditLogs: [],
     users: [],
   };

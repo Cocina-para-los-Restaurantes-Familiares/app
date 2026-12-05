@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { COURSE_NAMES } from '../utils/courseNames';
 import { useKitchen } from '../context/KitchenContext';
 import { KitchenOperation } from '../types';
 import { Check, Flame, Layers, Lock, Play, Sparkles } from 'lucide-react';
@@ -12,7 +13,7 @@ export const CocineroView: React.FC<Props> = ({
   initialStationId = null,
   readOnly = false,
 }) => {
-  const { state, mutate, showToast } = useKitchen();
+  const { state, mutate, showToast, demoActive } = useKitchen();
   const [stationId, setStationId] = useState<string>(() => {
     return (
       initialStationId ||
@@ -29,10 +30,10 @@ export const CocineroView: React.FC<Props> = ({
   }, [initialStationId]);
 
   useEffect(() => {
-    if (stationId) {
+    if (stationId && !demoActive) {
       localStorage.setItem('cf_last_station', stationId);
     }
-  }, [stationId]);
+  }, [stationId, demoActive]);
 
   if (!state) return null;
 
@@ -112,6 +113,7 @@ export const CocineroView: React.FC<Props> = ({
           return (
             <button
               key={s.id}
+              data-demo-station={active ? s.id : undefined}
               onClick={() => setStationId(s.id)}
               className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${
                 active
@@ -247,7 +249,7 @@ export const CocineroView: React.FC<Props> = ({
                       </span>
                     </div>
                     <p className="mt-1 text-xs font-medium text-slate-200">
-                      Etapa {op.step_order} (Oleada {op.course_wave}): {op.operation_name}
+                      Etapa {op.step_order} ({COURSE_NAMES[op.course_wave]}): {op.operation_name}
                     </p>
                     <p className="mt-1 text-[11px] text-slate-400">{op.ingredients_summary}</p>
                   </div>

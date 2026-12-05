@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { COURSE_NAMES } from '../utils/courseNames';
 import { useKitchen } from '../context/KitchenContext';
 import { computeAdminSalesMetrics } from '../modules/admin/admin-metrics.util';
 import { RBAC_MATRIX } from '../modules/admin/rbac-matrix.config';
@@ -613,7 +614,7 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
                 >
                   <div>
                     <div className="font-semibold text-white">{d.name}</div>
-                    <div className="text-[11px] text-slate-400">{d.category} • Oleada {d.default_course_wave}</div>
+                    <div className="text-[11px] text-slate-400">{d.category} • {COURSE_NAMES[d.default_course_wave]}</div>
                   </div>
                   <span className="font-mono font-bold text-emerald-400">S/ {d.price_pen.toFixed(2)}</span>
                 </div>
