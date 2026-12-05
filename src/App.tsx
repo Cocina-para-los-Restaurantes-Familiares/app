@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AdminDuenoView } from './modules/admin';
 import { ChefEjecutivoView } from './modules/catalog';
-import { CocineroView, JefeCocinaView } from './modules/execution';
+import { CocineroView } from './modules/execution';
 import { LoginScreen, ProfileSelector } from './modules/iam';
 import { MozoView } from './modules/orders';
 import { DemoOverride, DemoTourOverlay } from './modules/simulation';
@@ -174,8 +174,6 @@ function AppShell() {
           <MozoView />
         ) : effectiveRole === 'cocinero' ? (
           <CocineroView initialStationId={effectiveStation} />
-        ) : effectiveRole === 'jefe_cocina' ? (
-          <JefeCocinaView demoTab={demoOverride?.tab ?? null} />
         ) : effectiveRole === 'chef_ejecutivo' ? (
           <ChefEjecutivoView demoTab={demoOverride?.tab ?? null} />
         ) : (

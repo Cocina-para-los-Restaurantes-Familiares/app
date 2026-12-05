@@ -8,6 +8,63 @@ const __dirname = path.dirname(__filename);
 
 let dbInstance: DatabaseSync | null = null;
 
+function migrateExecutiveChefRole(db: DatabaseSync, schemaSql: string): void {
+  const legacyRole = 'jefe_cocina';
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const legacyTables = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE name IN ('user_roles', 'sessions') AND instr(sql, ?) > 0"
+    ).get(legacyRole);
+
+    if (legacyTables) {
+      db.exec(`
+        ALTER TABLE user_roles RENAME TO legacy_user_roles;
+        ALTER TABLE sessions RENAME TO legacy_sessions;
+        DROP INDEX IF EXISTS idx_user_roles_user;
+        DROP INDEX IF EXISTS idx_sessions_user;
+      `);
+      db.exec(schemaSql);
+      db.prepare(`
+        INSERT INTO user_roles (id, user_id, role_code, assigned_station_id, created_at)
+        SELECT id, user_id, CASE WHEN role_code = ? THEN 'chef_ejecutivo' ELSE role_code END,
+               assigned_station_id, created_at
+        FROM legacy_user_roles AS role
+        WHERE role_code <> ? OR NOT EXISTS (
+          SELECT 1 FROM legacy_user_roles AS existing
+          WHERE existing.user_id = role.user_id AND existing.role_code = 'chef_ejecutivo'
+        )
+      `).run(legacyRole, legacyRole);
+      db.prepare(`
+        INSERT INTO sessions (id, user_id, active_role, active_station_id, device_label, expires_at, created_at, last_seen_at)
+        SELECT id, user_id, CASE WHEN active_role = ? THEN 'chef_ejecutivo' ELSE active_role END,
+               active_station_id, device_label, expires_at, created_at, last_seen_at
+        FROM legacy_sessions
+      `).run(legacyRole);
+      db.exec('DROP TABLE legacy_sessions; DROP TABLE legacy_user_roles;');
+
+      for (const table of ['audit_logs', 'sync_conflicts']) {
+        db.prepare(`UPDATE ${table} SET active_role = 'chef_ejecutivo' WHERE active_role = ?`).run(legacyRole);
+      }
+      db.prepare(`
+        UPDATE stations SET out_of_service_reason = 'Contingencia declarada por Chef Ejecutivo'
+        WHERE out_of_service_reason = ?
+      `).run('Contingencia declarada por Jefe de Cocina');
+    }
+
+    // El identificador interno anterior se conserva en instalaciones existentes
+    // para que sesiones, auditoría y operaciones sigan apuntando a la misma cuenta.
+    db.exec(`
+      UPDATE users SET username = 'carlos.chef'
+      WHERE id = 'usr-jefe' AND username = 'carlos.jefe'
+        AND NOT EXISTS (SELECT 1 FROM users WHERE username = 'carlos.chef');
+    `);
+    db.exec('COMMIT;');
+  } catch (error) {
+    db.exec('ROLLBACK;');
+    throw error;
+  }
+}
+
 export function getDbPath(): string {
   if (process.env.DB_PATH) return process.env.DB_PATH;
   const dataDir = path.resolve(process.cwd(), 'data');
@@ -35,6 +92,7 @@ export function getDb(): DatabaseSync {
   }
   const schemaSql = fs.readFileSync(schemaPath, 'utf-8');
   db.exec(schemaSql);
+  migrateExecutiveChefRole(db, schemaSql);
 
   // Migración segura para bases SQLite existentes sin las columnas extendidas de FM
   const fmCols = db.prepare('PRAGMA table_info(fm_model_states)').all() as Array<{ name: string }>;

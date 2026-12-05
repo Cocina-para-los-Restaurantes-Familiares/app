@@ -17,7 +17,7 @@ export function createCatalogRouter(): Router {
   const router = Router();
 
   router.post('/stations/:id/status', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
     const stationId = String(req.params.id);
     const { status, reason, expectedKitchenVersion } = req.body as {
@@ -35,6 +35,14 @@ export function createCatalogRouter(): Router {
         const repo = new SqliteCatalogRepository(db);
         assertExpectedKitchenVersion(db, expectedKitchenVersion, {
           currentEntity: repo.findStationById(stationId),
+          recordConflict: {
+            clientMutationId,
+            actor,
+            entityType: 'station',
+            entityId: stationId,
+            attemptedAction: 'ESTADO_ESTACION',
+            rawBody: req.body,
+          },
         });
 
         new ToggleStationStatusUseCase(repo).execute({

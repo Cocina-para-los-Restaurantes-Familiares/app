@@ -1,11 +1,10 @@
 import { Request, Response } from 'express';
-import { getDb } from '../../../db/connection.js';
+import { getDb, runImmediateTx } from '../../../db/connection.js';
 import { ActorContext, RoleCode } from '../../../shared/domain/actor.vo.js';
 import { nowIso } from '../../../utils/crypto.js';
 import { SqliteIamRepository } from './sqlite-iam.repository.js';
 
-export function getActorFromRequest(req: Request): ActorContext | null {
-  const sessionId = req.cookies?.cf_session as string | undefined;
+export function getActorForSession(sessionId: string | undefined): ActorContext | null {
   if (!sessionId) return null;
 
   const repo = new SqliteIamRepository(getDb());
@@ -14,8 +13,15 @@ export function getActorFromRequest(req: Request): ActorContext | null {
     return null;
   }
 
-  repo.touchSession(sessionId, nowIso());
   return session.actor;
+}
+
+export function getActorFromRequest(req: Request): ActorContext | null {
+  const actor = getActorForSession(req.cookies?.cf_session);
+  if (actor) {
+    runImmediateTx((db) => new SqliteIamRepository(db).touchSession(actor.sessionId, nowIso()));
+  }
+  return actor;
 }
 
 export function requireActor(req: Request, res: Response): ActorContext | null {

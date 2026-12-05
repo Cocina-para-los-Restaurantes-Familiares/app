@@ -1,4 +1,4 @@
-import { DISH_IDS } from '../../../db/seed.js';
+import { DISH_IDS } from '../../catalog/domain/seed-menu.js';
 import { CreateOrderUseCase } from '../../orders/application/create-order.use-case.js';
 import { ReplanScheduleUseCase } from '../../planning/application/replan-schedule.use-case.js';
 import { RetrainFmModelUseCase } from '../../planning/application/retrain-fm-model.use-case.js';

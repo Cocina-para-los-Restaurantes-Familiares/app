@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { runImmediateTx } from '../db/connection.js';
 
 let mutationCounter = 0;
 
@@ -9,12 +10,13 @@ let mutationCounter = 0;
 export function purgeControlTables(db: DatabaseSync): void {
   const now = new Date().toISOString();
 
+  const offlineReplayCutoff = new Date(Date.parse(now) - 5 * 60 * 1000).toISOString();
   db.prepare(
     `DELETE FROM idempotency_keys
-     WHERE client_mutation_id NOT IN (
+     WHERE created_at < ? AND client_mutation_id NOT IN (
        SELECT client_mutation_id FROM idempotency_keys ORDER BY created_at DESC LIMIT 500
      )`
-  ).run();
+  ).run(offlineReplayCutoff);
 
   db.prepare(
     `DELETE FROM audit_logs
@@ -33,12 +35,12 @@ export function purgeControlTables(db: DatabaseSync): void {
   db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(now);
 }
 
-export function maybePurgeControlTables(db: DatabaseSync): void {
+export function maybePurgeControlTables(): void {
   mutationCounter += 1;
   if (mutationCounter >= 50) {
     mutationCounter = 0;
     try {
-      purgeControlTables(db);
+      runImmediateTx(purgeControlTables);
     } catch {
       // Non-fatal maintenance error
     }

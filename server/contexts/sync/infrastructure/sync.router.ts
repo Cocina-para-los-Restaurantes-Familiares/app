@@ -20,7 +20,7 @@ export function createSyncRouter(): Router {
   });
 
   router.post('/conflicts/:id/resolve', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
     const conflictId = String(req.params.id);
     const { status, resolutionNote } = req.body as {

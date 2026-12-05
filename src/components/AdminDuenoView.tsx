@@ -451,7 +451,7 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
                     <thead>
                       <tr className="border-b border-slate-800 text-slate-400">
                         <th className="py-2 pr-3">Capacidad / Acción</th>
-                        {(['dueno', 'admin_local', 'chef_ejecutivo', 'jefe_cocina', 'cocinero', 'mozo'] as RoleCode[]).map(
+                        {(['dueno', 'admin_local', 'chef_ejecutivo', 'cocinero', 'mozo'] as RoleCode[]).map(
                           (rc) => (
                             <th key={rc} className="py-2 px-2 text-center font-semibold">
                               {ROLE_LABELS[rc]}
@@ -471,7 +471,7 @@ export const AdminDuenoView: React.FC<Props> = ({ activeRole, demoTab }) => {
                               </span>
                             )}
                           </td>
-                          {(['dueno', 'admin_local', 'chef_ejecutivo', 'jefe_cocina', 'cocinero', 'mozo'] as RoleCode[]).map(
+                          {(['dueno', 'admin_local', 'chef_ejecutivo', 'cocinero', 'mozo'] as RoleCode[]).map(
                             (rc) => (
                               <td key={rc} className="py-2.5 px-2 text-center">
                                 {row.roles[rc] ? (

@@ -28,7 +28,7 @@ export function assertOrderCanBeCancelledPreStart(
   }
   if (nonPendingOpsCount > 0) {
     throw new ConflictError(
-      'Cocina ya inició al menos un plato; solicita una excepción al Jefe de Cocina'
+      'Cocina ya inició al menos un plato; solicita una excepción al Chef Ejecutivo'
     );
   }
 }

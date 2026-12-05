@@ -2,7 +2,6 @@ export type RoleCode =
   | 'dueno'
   | 'admin_local'
   | 'chef_ejecutivo'
-  | 'jefe_cocina'
   | 'cocinero'
   | 'mozo';
 

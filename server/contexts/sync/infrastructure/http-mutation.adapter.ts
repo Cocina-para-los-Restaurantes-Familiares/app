@@ -4,12 +4,13 @@ import { bumpSystemState, getDb, getSystemState, runImmediateTx } from '../../..
 import { maybePurgeControlTables } from '../../../services/maintenanceService.js';
 import { getFullStateSnapshot } from './sqlite-state-snapshot.query.js';
 import { ActorContext } from '../../../shared/domain/actor.vo.js';
-import { ConflictError } from '../../../shared/domain/domain-error.js';
+import { ValidationError } from '../../../shared/domain/domain-error.js';
 import { MutationAck } from '../../../types.js';
 import { newId, nowIso } from '../../../utils/crypto.js';
 import { broadcastStateSnapshot } from './websocket-hub.adapter.js';
 import {
   MutationOutcome,
+  RecordedVersionConflict,
   runIdempotentCoordinator,
   SyncMutationPort,
 } from '../application/mutation-coordinator.service.js';
@@ -19,19 +20,21 @@ export type { MutationOutcome };
 export function getMutationId(req: Request): string {
   const headerKey = req.header('Idempotency-Key');
   const bodyKey = (req.body as { clientMutationId?: string } | undefined)?.clientMutationId;
-  return headerKey || bodyKey || newId();
+  return headerKey || (typeof bodyKey === 'string' && bodyKey) || newId();
 }
 
 function createSqliteSyncPort(db: DatabaseSync): SyncMutationPort {
   return {
     getSystemState: () => getSystemState(db),
-    checkIdempotency: (clientMutationId: string) => {
+    checkIdempotency: (clientMutationId, userId, endpoint) => {
       const existing = db
-        .prepare('SELECT response_json FROM idempotency_keys WHERE client_mutation_id = ?')
-        .get(clientMutationId) as { response_json: string } | undefined;
+        .prepare('SELECT user_id, endpoint, response_json FROM idempotency_keys WHERE client_mutation_id = ?')
+        .get(clientMutationId) as { user_id: string; endpoint: string; response_json: string } | undefined;
       if (!existing) return null;
-      const parsed = JSON.parse(existing.response_json) as MutationAck;
-      return { ...parsed, status: 'duplicate' };
+      if (existing.user_id !== userId || existing.endpoint !== endpoint) {
+        throw new ValidationError('Clave de idempotencia ya utilizada');
+      }
+      return JSON.parse(existing.response_json) as MutationAck;
     },
     saveIdempotency: (clientMutationId, userId, endpoint, ack) => {
       db.prepare(
@@ -79,10 +82,10 @@ export function recordAuditEntry(
 export function assertExpectedKitchenVersion(
   db: DatabaseSync,
   expectedKitchenVersion: number | undefined,
-  options?: {
+  options: {
     conflictReason?: string;
     currentEntity?: unknown;
-    recordConflict?: {
+    recordConflict: {
       clientMutationId: string;
       actor: ActorContext;
       entityType: string;
@@ -92,35 +95,36 @@ export function assertExpectedKitchenVersion(
     };
   }
 ): void {
-  if (expectedKitchenVersion === undefined) return;
-  const state = getSystemState(db);
-  if (Number(expectedKitchenVersion) === state.kitchen_version) return;
-
-  if (options?.recordConflict) {
-    const c = options.recordConflict;
-    db.prepare(
-      'INSERT INTO sync_conflicts (id, client_mutation_id, user_id, active_role, entity_type, entity_id, attempted_action, expected_version, actual_version, conflict_reason, payload_json, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    ).run(
-      newId(),
-      c.clientMutationId,
-      c.actor.userId,
-      c.actor.activeRole,
-      c.entityType,
-      c.entityId,
-      c.attemptedAction,
-      expectedKitchenVersion,
-      state.kitchen_version,
-      options.conflictReason ?? 'Versión de cocina desactualizada',
-      JSON.stringify(c.rawBody),
-      'pendiente',
-      nowIso()
-    );
+  if (typeof expectedKitchenVersion !== 'number' || !Number.isSafeInteger(expectedKitchenVersion) || expectedKitchenVersion < 0) {
+    throw new ValidationError('expectedKitchenVersion debe ser un entero no negativo');
   }
+  const state = getSystemState(db);
+  if (expectedKitchenVersion === state.kitchen_version) return;
 
-  throw new ConflictError(
-    options?.conflictReason ??
+  const c = options.recordConflict;
+  db.prepare(
+    'INSERT INTO sync_conflicts (id, client_mutation_id, user_id, active_role, entity_type, entity_id, attempted_action, expected_version, actual_version, conflict_reason, payload_json, status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(
+    newId(),
+    c.clientMutationId,
+    c.actor.userId,
+    c.actor.activeRole,
+    c.entityType,
+    c.entityId,
+    c.attemptedAction,
+    expectedKitchenVersion,
+    state.kitchen_version,
+    options.conflictReason ?? 'Versión de cocina desactualizada',
+    JSON.stringify(c.rawBody),
+    'pendiente',
+    nowIso()
+  );
+
+  bumpSystemState(db, false);
+  throw new RecordedVersionConflict(
+    options.conflictReason ??
       `Conflicto de versión: esperaba ${expectedKitchenVersion}, actual ${state.kitchen_version}`,
-    options?.currentEntity
+    options.currentEntity
   );
 }
 
@@ -182,7 +186,7 @@ export function executeIdempotentMutation(
     const db = getDb();
     const snapshot = getFullStateSnapshot(db);
     broadcastStateSnapshot(snapshot, result.ack.eventSeq, result.ack.kitchenVersion);
-    maybePurgeControlTables(db);
+    maybePurgeControlTables();
   }
 
   res.status(result.httpStatus).json(result.ack);

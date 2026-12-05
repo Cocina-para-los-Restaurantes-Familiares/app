@@ -73,7 +73,7 @@ export const MozoView: React.FC<Props> = ({ readOnly = false }) => {
       });
       closeExceptionModal();
       setExReason('');
-      showToast('Excepción enviada al Jefe de Cocina', 'ok');
+      showToast('Excepción enviada al Chef Ejecutivo', 'ok');
     } catch (err) {
       showToast((err as Error).message, 'err');
     }
@@ -128,7 +128,7 @@ export const MozoView: React.FC<Props> = ({ readOnly = false }) => {
           <div className="w-full max-w-md rounded-2xl border border-slate-700 bg-slate-900 p-5 space-y-4">
             <h3 className="font-display text-base font-bold text-white flex items-center gap-2">
               <Clock className="h-4 w-4 text-amber-400" />
-              Solicitar Excepción al Jefe de Cocina
+              Solicitar Excepción al Chef Ejecutivo
             </h3>
             <select
               value={exType}
@@ -142,7 +142,7 @@ export const MozoView: React.FC<Props> = ({ readOnly = false }) => {
             <textarea
               value={exReason}
               onChange={(e) => setExReason(e.target.value)}
-              placeholder="Motivo obligatorio para el Jefe de Cocina..."
+              placeholder="Motivo obligatorio para el Chef Ejecutivo..."
               rows={3}
               className="w-full rounded-xl border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-white"
             />

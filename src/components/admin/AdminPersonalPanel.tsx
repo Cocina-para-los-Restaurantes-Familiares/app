@@ -83,7 +83,6 @@ export const AdminPersonalPanel: React.FC<Props> = ({ isDueno, hideList = false 
           >
             <option value="mozo">Mozo</option>
             <option value="cocinero">Cocinero</option>
-            <option value="jefe_cocina">Jefe de Cocina</option>
             <option value="chef_ejecutivo">Chef Ejecutivo</option>
             {isDueno && <option value="admin_local">Administrador</option>}
           </select>
