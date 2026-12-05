@@ -32,7 +32,7 @@ export const ActiveOrdersList: React.FC<Props> = ({
 
   return (
     <div className="space-y-3">
-      {activeOrders.map((order, orderIdx) => {
+      {activeOrders.map((order) => {
         const totalUnits = order.units.length;
         const readyUnits = order.units.filter((u) => u.status === 'lista').length;
         const pct = totalUnits > 0 ? Math.round((readyUnits / totalUnits) * 100) : 0;
@@ -97,7 +97,7 @@ export const ActiveOrdersList: React.FC<Props> = ({
             {!readOnly && (
               <div className="flex gap-2 pt-1">
                 <button
-                  data-demo-target={orderIdx === 0 ? 'btn-deliver-order' : undefined}
+                  data-demo-delivery={order.id}
                   onClick={() => onDeliver(order.id)}
                   className={`flex-1 flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
                     isReady

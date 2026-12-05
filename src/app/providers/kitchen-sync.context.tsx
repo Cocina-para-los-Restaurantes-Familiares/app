@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, flushOfflineQueue, loadOfflineQueue, mutateWithOfflineSupport } from '../../api/client';
-import { applyDemoMutation } from '../../context/demoReducer';
-import { createDemoTurnState, type DemoTurnState } from '../../modules/simulation/demo-seed.fixture';
+import { applyDemoMutation, createDemoForRole } from '../../context/demoReducer';
+import type { DemoTurnState } from '../../modules/simulation/demo-seed.fixture';
 import { deriveKitchenStateAtMinute } from '../../modules/simulation/derive-kitchen-state.util';
 import { KitchenState } from '../../types';
 import { useAuth } from './auth.context';
@@ -165,19 +165,19 @@ export const KitchenSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   const startDemoMode = useCallback(() => {
-    if (demoStateRef.current) return;
+    if (demoStateRef.current || !session) return;
     const restoreFloorFocus = isolateFloorFocus();
     restoreLiveView.current = () => {
       setSimSpeed(simSpeed);
       setSimMinute(simMinute);
       restoreFloorFocus();
     };
-    const initialState = createDemoTurnState();
+    const initialState = createDemoForRole(session.activeRole, session.activeStationId ?? session.defaultStationId ?? 'st-parrilla');
     demoStateRef.current = initialState;
     setDemoState(initialState);
     setSimMinute(0);
     setSimSpeed(0);
-  }, [simMinute, simSpeed, setSimMinute, setSimSpeed, isolateFloorFocus]);
+  }, [session, simMinute, simSpeed, setSimMinute, setSimSpeed, isolateFloorFocus]);
 
   const exitDemoMode = useCallback(() => {
     demoStateRef.current = null;
