@@ -64,7 +64,7 @@ function AppShell() {
     );
   }
 
-  const effectiveRole = demoOverride?.role ?? session.activeRole;
+  const effectiveRole = session.activeRole;
   const effectiveStation = demoOverride ? demoOverride.stationId : session.activeStationId;
   const demoView = demoOverride
     ? [effectiveRole, effectiveStation ?? '', demoOverride.tab ?? ''].join(':')
@@ -83,7 +83,7 @@ function AppShell() {
                 {demoOverride ? (
                   <>
                     <span className="font-display text-sm font-bold text-amber-300">
-                      Actor Demo: {ROLE_LABELS[effectiveRole]}
+                      Demo de {ROLE_LABELS[effectiveRole]}
                     </span>
                     <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300">
                       Anfitrión: {session.fullName}
@@ -212,6 +212,8 @@ function AppShell() {
 
       {showDemoTour && demoActive && (
         <DemoTourOverlay
+          role={effectiveRole}
+          activeStationId={session.activeStationId ?? session.defaultStationId ?? 'st-parrilla'}
           onOverrideChange={setDemoOverride}
           onClose={() => {
             setDemoOverride(null);
