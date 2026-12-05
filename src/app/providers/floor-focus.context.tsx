@@ -6,7 +6,7 @@ interface FloorFocusContextValue {
   setFocusedEntity: React.Dispatch<React.SetStateAction<FloorEntityFocus>>;
   waiterDeliveredByTable: Record<string, number>;
   recordWaiterDelivery: (tableId: string) => void;
-  resetFloorFocus: () => void;
+  isolateFloorFocus: () => () => void;
   stationStaffOff: Record<string, boolean>;
   toggleStationStaff: (stationId: string) => void;
 }
@@ -32,10 +32,16 @@ export const FloorFocusProvider: React.FC<{ children: React.ReactNode }> = ({ ch
     }));
   }, []);
 
-  const resetFloorFocus = useCallback(() => {
+  const isolateFloorFocus = useCallback(() => {
     setFocusedEntity(null);
     setWaiterDeliveredByTable({});
-  }, []);
+    setStationStaffOff({});
+    return () => {
+      setFocusedEntity(focusedEntity);
+      setWaiterDeliveredByTable(waiterDeliveredByTable);
+      setStationStaffOff(stationStaffOff);
+    };
+  }, [focusedEntity, waiterDeliveredByTable, stationStaffOff]);
 
   const value = useMemo<FloorFocusContextValue>(
     () => ({
@@ -43,11 +49,11 @@ export const FloorFocusProvider: React.FC<{ children: React.ReactNode }> = ({ ch
       setFocusedEntity,
       waiterDeliveredByTable,
       recordWaiterDelivery,
-      resetFloorFocus,
+      isolateFloorFocus,
       stationStaffOff,
       toggleStationStaff,
     }),
-    [focusedEntity, waiterDeliveredByTable, recordWaiterDelivery, resetFloorFocus, stationStaffOff, toggleStationStaff]
+    [focusedEntity, waiterDeliveredByTable, recordWaiterDelivery, isolateFloorFocus, stationStaffOff, toggleStationStaff]
   );
 
   return <FloorFocusContext.Provider value={value}>{children}</FloorFocusContext.Provider>;

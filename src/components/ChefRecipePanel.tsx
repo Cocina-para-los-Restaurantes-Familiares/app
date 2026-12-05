@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { COURSE_NAMES } from '../utils/courseNames';
 import { useKitchen } from '../context/KitchenContext';
 import { RecipeStep } from '../types';
 import { FmModelPanel } from '../modules/planning/ui/fm-model-panel';
@@ -61,7 +62,7 @@ export function ChefRecipePanel() {
                 <div>
                   <div className="font-display text-sm font-bold text-white">{dish.name}</div>
                   <div className="text-[11px] text-slate-400">
-                    {dish.category} • Oleada {dish.default_course_wave} • S/ {dish.price_pen.toFixed(2)}
+                    {dish.category} • {COURSE_NAMES[dish.default_course_wave]} • S/ {dish.price_pen.toFixed(2)}
                   </div>
                 </div>
               </div>

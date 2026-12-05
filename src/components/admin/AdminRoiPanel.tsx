@@ -40,7 +40,7 @@ export const AdminRoiPanel: React.FC<Props> = ({ totalSalesPen }) => {
             <BarChart3 className="h-4 w-4" />
           </div>
           <div className="mt-2 font-mono text-3xl font-bold text-white">-{dispGainPct}%</div>
-          <p className="mt-1 text-xs text-amber-200/80">Platos de cada mesa llegan sincronizados por oleada</p>
+          <p className="mt-1 text-xs text-amber-200/80">Platos de cada mesa llegan sincronizados para cada tiempo del servicio</p>
         </div>
 
         <div className="rounded-2xl border border-sky-500/30 bg-sky-500/10 p-5">

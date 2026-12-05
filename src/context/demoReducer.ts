@@ -1,18 +1,25 @@
-import { KitchenOperation, KitchenState, Order } from '../types';
+import { KitchenOperation, Order } from '../types';
+import { replanDemo, trainDemoModel } from '../modules/simulation/demo-planning.util';
+import type { DemoTurnState } from '../modules/simulation/demo-seed.fixture';
 
 /**
  * Reducer local puro para el Modo Demo Guiada.
  * Permite ejecutar toda la coreografía interactiva sin escribir en SQLite ni depender del rol de sesión.
  */
 export function applyDemoMutation(
-  state: KitchenState,
+  state: DemoTurnState,
   url: string,
-  body: Record<string, unknown> = {},
-  simMinute = 0
-): KitchenState {
+  body: Record<string, unknown> = {}
+): DemoTurnState {
   const nextVersion = state.kitchenVersion + 1;
   const nextSeq = state.eventSeq + 1;
   const now = new Date().toISOString();
+
+  if (url === '/api/fm/retrain') {
+    const predictionModel = trainDemoModel(state, now);
+    const trained = { ...state, eventSeq: nextSeq, serverTime: now, fmModel: predictionModel.metrics, predictionModel };
+    return state.operations.some((op) => op.status === 'pendiente') ? replanDemo(trained, 'demo_modelo_fm') : trained;
+  }
 
   // 1. Crear pedido local
   if (url === '/api/orders') {
@@ -23,7 +30,6 @@ export function applyDemoMutation(
 
     const newUnits: Order['units'] = [];
     const newOps: KitchenOperation[] = [];
-    let startOffset = simMinute;
 
     items.forEach((item, itemIdx) => {
       const dish = state.dishes.find((d) => d.id === item.dishId);
@@ -48,8 +54,6 @@ export function applyDemoMutation(
             state.stations.find((s) => s.id === step.fallback_station_id && s.status === 'operativa') ??
             state.stations[0];
           const dur = step.base_duration_minutes;
-          const opStart = Number((startOffset + (wave - 1) * 3).toFixed(2));
-          const opEnd = Number((opStart + dur).toFixed(2));
 
           newOps.push({
             id: `${unitId}-op-${step.step_order}`,
@@ -72,8 +76,8 @@ export function applyDemoMutation(
             estimated_duration_minutes: dur,
             prediction_source: 'base',
             model_version: 'base-1.0',
-            planned_start_minute: opStart,
-            planned_end_minute: opEnd,
+            planned_start_minute: 0,
+            planned_end_minute: 0,
             sequence_rank: state.operations.length + newOps.length + 1,
             priority_level: Number(body.priorityLevel ?? 1),
             ingredients_summary: step.ingredients_summary,
@@ -81,7 +85,6 @@ export function applyDemoMutation(
             started_by_name: null,
             started_at: null,
           });
-          startOffset += 0.5;
         }
       }
     });
@@ -102,7 +105,8 @@ export function applyDemoMutation(
       units: newUnits,
     };
 
-    return {
+    if (!table || !newOps.length) return state;
+    return replanDemo({
       ...state,
       kitchenVersion: nextVersion,
       eventSeq: nextSeq,
@@ -110,7 +114,7 @@ export function applyDemoMutation(
       tables: state.tables.map((t) => (t.id === tableId ? { ...t, status: 'ocupada' } : t)),
       orders: [newOrder, ...state.orders],
       operations: [...state.operations, ...newOps],
-    };
+    }, 'demo_comanda');
   }
 
   // 2. Iniciar operación individual (respetando parallel_capacity)
@@ -174,6 +178,7 @@ export function applyDemoMutation(
       }
       return op;
     });
+    if (!affectedUnits.size) return state;
     const orders = state.orders.map((o) =>
       affectedOrders.has(o.id)
         ? {
@@ -192,6 +197,7 @@ export function applyDemoMutation(
   const completeMatch = url.match(/^\/api\/operations\/([^/]+)\/complete$/);
   if (completeMatch) {
     const opId = completeMatch[1];
+    if (!state.operations.some((op) => op.id === opId && op.status === 'en_curso')) return state;
     let targetOrderId = '';
     let targetUnitId = '';
     let targetTableId = '';
@@ -231,6 +237,7 @@ export function applyDemoMutation(
   if (deliverMatch) {
     const orderId = deliverMatch[1];
     const targetOrder = state.orders.find((o) => o.id === orderId);
+    if (targetOrder?.status !== 'listo_despacho') return state;
     const orders = state.orders.map((o) =>
       o.id === orderId
         ? {
@@ -261,25 +268,8 @@ export function applyDemoMutation(
         : s
     );
 
-    const stepFallbackMap = new Map<string, string | null>();
-    for (const dish of state.dishes) {
-      for (const step of dish.recipeSteps) {
-        stepFallbackMap.set(`${dish.id}:${step.step_order}`, step.fallback_station_id);
-      }
-    }
-
-    const operations =
-      nextStatus === 'fuera_servicio'
-        ? state.operations.map((op) => {
-            if (op.assigned_station_id !== stationId || op.status !== 'pendiente') return op;
-            const fbId = stepFallbackMap.get(`${op.dish_id}:${op.step_order}`) ?? null;
-            const fbStation = fbId ? stations.find((s) => s.id === fbId && s.status === 'operativa') : undefined;
-            if (!fbStation) return op;
-            return { ...op, assigned_station_id: fbStation.id, station_name: fbStation.name };
-          })
-        : state.operations;
-
-    return { ...state, kitchenVersion: nextVersion, eventSeq: nextSeq, serverTime: now, stations, operations };
+    if (!state.stations.some((station) => station.id === stationId)) return state;
+    return replanDemo({ ...state, kitchenVersion: nextVersion, eventSeq: nextSeq, serverTime: now, stations }, 'demo_estacion');
   }
 
   // 7. Prioridad de pedido
@@ -290,8 +280,9 @@ export function applyDemoMutation(
     const orders = state.orders.map((o) =>
       o.id === orderId ? { ...o, priority_level: priorityLevel, priority_reason: String(body.reason ?? '') } : o
     );
-    return { ...state, kitchenVersion: nextVersion, eventSeq: nextSeq, serverTime: now, orders };
+    const operations = state.operations.map((op) => op.order_id === orderId ? { ...op, priority_level: priorityLevel } : op);
+    return replanDemo({ ...state, kitchenVersion: nextVersion, eventSeq: nextSeq, serverTime: now, orders, operations }, 'demo_prioridad');
   }
 
-  return { ...state, kitchenVersion: nextVersion, eventSeq: nextSeq, serverTime: now };
+  return state;
 }

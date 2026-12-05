@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { SimSpeed, useKitchen } from '../context/KitchenContext';
+import React, { useEffect, useRef, useState } from 'react';
+import { useKitchen } from '../context/KitchenContext';
+import { DEMO_ORDER } from '../modules/simulation/demo-seed.fixture';
 import { ROLE_LABELS, RoleCode } from '../types';
-import { ArrowRight, FastForward, Pause, Play, SkipForward, Sparkles, X } from 'lucide-react';
+import { ArrowRight, FastForward, Pause, Play, Sparkles, X } from 'lucide-react';
 
 export interface DemoOverride {
   role: RoleCode;
@@ -10,370 +11,228 @@ export interface DemoOverride {
 }
 
 interface Props {
-  onOverrideChange: (override: DemoOverride | null) => void;
+  onOverrideChange: (override: DemoOverride) => void;
   onClose: () => void;
 }
 
-type SceneAction =
-  | { kind: 'mutate'; url: string; body?: Record<string, unknown>; label: string }
-  | { kind: 'point'; selector: string; timeoutMs?: number }
-  | { kind: 'click'; selector: string; timeoutMs?: number }
-  | { kind: 'wait'; ms: number }
-  | { kind: 'waitSim'; deltaMin: number }
-  | { kind: 'setSimSpeed'; speed: SimSpeed }
-  | { kind: 'switchView'; role: RoleCode; stationId: string | null; tab: string | null }
-  | { kind: 'narrate'; msg: string; level?: 'ok' | 'warn' };
-
-interface TourStep {
-  id: number;
-  title: string;
-  narration: string;
-  breadcrumb: string;
-  flowAction: string;
-  nextActor: string;
-  role: RoleCode;
-  stationId: string | null;
-  tab: string | null;
-  actions: SceneAction[];
-}
-
-const TOUR_STEPS: TourStep[] = [
+const TOUR_STEPS = [
   {
-    id: 1,
-    title: '1. Apertura de Turno y Modelo FM (Chef Ejecutivo)',
-    narration: 'Inicializa el turno en t = 0m con facturación confirmada S/ 0.00, entrena el FM de 2.º orden y prepara la planta.',
-    breadcrumb: 'Chef Ejecutivo › Control Táctico › Apertura Hora Punta',
-    flowAction: 'FM + Apertura Limpia (t = 0)',
-    nextActor: 'Mozo (Salón)',
-    role: 'chef_ejecutivo',
-    stationId: null,
-    tab: 'ops',
-    actions: [
-      { kind: 'setSimSpeed', speed: 0 },
-      { kind: 'mutate', url: '/api/demo/rush-hour', body: {}, label: 'Demo Hora Punta' },
-      { kind: 'narrate', msg: 'Demo: Turno Hora Punta cargado en modo aislado', level: 'ok' },
-      { kind: 'wait', ms: 2000 },
-    ],
+    role: 'chef_ejecutivo', title: 'Apertura del turno demo',
+    breadcrumb: 'Chef Ejecutivo › Control Táctico', nextActor: 'Mozo',
+    narration: 'Abre un turno de simulación con las mesas libres y entrena el Factorization Machine con datos de ejemplo.',
   },
   {
-    id: 2,
-    title: '2. Toma de Comanda en Salón (Mozo)',
-    narration: 'El Mozo abre + Nueva Comanda, verifica disponibilidad de carta en tiempo real y envía platos por oleadas.',
-    breadcrumb: 'Mozo › + Nueva Comanda › Envío por Oleadas',
-    flowAction: 'Nueva Comanda (Oleada 1 → 2)',
-    nextActor: 'Chef Ejecutivo (Táctico)',
-    role: 'mozo',
-    stationId: null,
-    tab: null,
-    actions: [
-      { kind: 'setSimSpeed', speed: 0 },
-      { kind: 'click', selector: '[data-demo-target="btn-new-order"]' },
-      { kind: 'wait', ms: 600 },
-      { kind: 'point', selector: '[data-demo-target="btn-submit-order"]' },
-      { kind: 'wait', ms: 550 },
-      {
-        kind: 'mutate',
-        url: '/api/orders',
-        body: {
-          tableId: 'tbl-1',
-          dinersCount: 3,
-          priorityLevel: 2,
-          notes: 'Demo guiada (oleadas)',
-          items: [
-            { dishId: 'dish-ceviche', quantity: 1, courseWave: 1 },
-            { dishId: 'dish-lomo', quantity: 1, courseWave: 2 },
-          ],
-        },
-        label: 'Demo: Nueva comanda',
-      },
-      { kind: 'wait', ms: 1300 },
-    ],
+    role: 'mozo', title: 'Toma de comanda',
+    breadcrumb: 'Mozo › Nueva Comanda', nextActor: 'Chef Ejecutivo',
+    narration: 'Registra una entrada y dos fondos para la Mesa 1.',
   },
   {
-    id: 3,
-    title: '3. Priorización y Contingencia Táctica (Chef Ejecutivo)',
-    narration: 'El Chef Ejecutivo recibe la comanda en KDS, prueba una contingencia de estación y observa la replanificación FJSSP.',
-    breadcrumb: 'Chef Ejecutivo › Control Táctico › Contingencia Estación',
-    flowAction: 'Balanceo FJSSP + Contingencia',
-    nextActor: 'Cocinero (Estaciones)',
-    role: 'chef_ejecutivo',
-    stationId: null,
-    tab: 'ops',
-    actions: [
-      { kind: 'setSimSpeed', speed: 0 },
-      { kind: 'click', selector: '[data-demo-target="chef-tab-ops"]' },
-      { kind: 'wait', ms: 400 },
-      { kind: 'click', selector: '[data-demo-target="btn-station-toggle"]' },
-      { kind: 'wait', ms: 1600 },
-    ],
+    role: 'chef_ejecutivo', title: 'Prioridad y contingencia',
+    breadcrumb: 'Chef Ejecutivo › Control Táctico', nextActor: 'Cocinero',
+    narration: 'Sube la prioridad de la comanda y replanifica cuando la Plancha queda fuera de servicio.',
   },
   {
-    id: 4,
-    title: '4. Ejecución en Estaciones (Cocinero)',
-    narration: 'En Freidora y Parrilla, inicia lotes compatibles respetando capacidad paralela y completa operaciones hacia el Pase.',
-    breadcrumb: 'Cocinero › Freidora / Parrilla › Lote y Pase',
-    flowAction: 'Lote → Completar hacia Pase',
-    nextActor: 'Chef Ejecutivo (Calidad)',
-    role: 'cocinero',
-    stationId: 'st-freidora',
-    tab: null,
-    actions: [
-      { kind: 'setSimSpeed', speed: 0 },
-      { kind: 'click', selector: '[data-demo-target="btn-batch-start"]' },
-      { kind: 'wait', ms: 1000 },
-      { kind: 'switchView', role: 'cocinero', stationId: 'st-parrilla', tab: null },
-      { kind: 'wait', ms: 400 },
-      { kind: 'click', selector: '[data-demo-target="btn-op-start"]' },
-      { kind: 'wait', ms: 850 },
-      { kind: 'click', selector: '[data-demo-target="btn-op-complete"]' },
-      { kind: 'wait', ms: 1200 },
-    ],
+    role: 'cocinero', title: 'Preparación en estaciones',
+    breadcrumb: 'Cocinero › Fríos, Freidora y Parrilla', nextActor: 'Chef Ejecutivo',
+    narration: 'Prepara la entrada y los fondos. Los dos fondos se inician juntos en la Freidora.',
   },
   {
-    id: 5,
-    title: '5. Control de Calidad y Estándares FM (Chef Ejecutivo)',
-    narration: 'Audita el modelo FM de 2.º orden y supervisa los platos listos en el Pase.',
-    breadcrumb: 'Chef Ejecutivo › Estándares & FM › Supervisión Pase',
-    flowAction: 'Modelo FM → Supervisión Mozos',
-    nextActor: 'Mozo (Entrega en Mesa)',
-    role: 'chef_ejecutivo',
-    stationId: null,
-    tab: 'recetas',
-    actions: [
-      { kind: 'setSimSpeed', speed: 0 },
-      { kind: 'click', selector: '[data-demo-target="chef-tab-recetas"]' },
-      { kind: 'wait', ms: 400 },
-      { kind: 'click', selector: '[data-demo-target="btn-fm-retrain"]' },
-      { kind: 'wait', ms: 1000 },
-      { kind: 'click', selector: '[data-demo-target="chef-tab-mozos"]' },
-      { kind: 'switchView', role: 'chef_ejecutivo', stationId: null, tab: 'mozos' },
-      { kind: 'wait', ms: 1400 },
-    ],
+    role: 'chef_ejecutivo', title: 'Revisión del modelo y del despacho',
+    breadcrumb: 'Chef Ejecutivo › Recetas y Modelo FM › Salón', nextActor: 'Mozo',
+    narration: 'Revisa las métricas del modelo y verifica que la comanda está lista para despacho.',
   },
   {
-    id: 6,
-    title: '6. Entrega en Mesa y Facturación (Mozo)',
-    narration: 'El Mozo entrega el pedido completo en mesa, liberándola en ambos planos y confirmando la facturación.',
-    breadcrumb: 'Mozo › Mesas & Progreso › Confirmar Entrega',
-    flowAction: 'Confirmar Entrega en Mesa',
-    nextActor: 'Dueño (ROI & Gantt)',
-    role: 'mozo',
-    stationId: null,
-    tab: null,
-    actions: [
-      { kind: 'setSimSpeed', speed: 0 },
-      { kind: 'click', selector: '[data-demo-target="mozo-tab-orders"]' },
-      { kind: 'wait', ms: 350 },
-      { kind: 'click', selector: '[data-demo-target="btn-deliver-order"]' },
-      { kind: 'wait', ms: 1400 },
-    ],
+    role: 'mozo', title: 'Entrega en mesa',
+    breadcrumb: 'Mozo › Mesas y Comandas', nextActor: 'Dueño',
+    narration: 'Confirma la entrega y libera la Mesa 1.',
   },
   {
-    id: 7,
-    title: '7. Auditoría, Equipos y Gantt Global 10x (Dueño)',
-    narration: 'Revisa ROI económico, gobernanza de roles y activa la simulación comparativa FJSSP vs. FIFO a 10x.',
-    breadcrumb: 'Dueño › ROI & Gantt Global › Simulación 10x',
-    flowAction: 'ROI → Gantt FJSSP vs. FIFO (10x)',
-    nextActor: 'Fin del Flujo',
-    role: 'dueno',
-    stationId: null,
-    tab: 'roi',
-    actions: [
-      { kind: 'setSimSpeed', speed: 0 },
-      { kind: 'click', selector: '[data-demo-target="dueno-tab-roi"]' },
-      { kind: 'wait', ms: 1400 },
-      { kind: 'click', selector: '[data-demo-target="dueno-tab-gantt"]' },
-      { kind: 'switchView', role: 'dueno', stationId: null, tab: 'gantt' },
-      { kind: 'wait', ms: 400 },
-      { kind: 'click', selector: '[data-demo-target="gantt-speed-10"]' },
-      { kind: 'setSimSpeed', speed: 10 },
-      { kind: 'waitSim', deltaMin: 6 },
-    ],
+    role: 'dueno', title: 'Facturación y Gantt',
+    breadcrumb: 'Dueño › ROI › Gantt', nextActor: 'Fin del recorrido',
+    narration: 'Revisa la venta confirmada y reproduce la comparación FJSSP y FIFO a 10×.',
   },
-];
-
-const HIGHLIGHT_CLASSES = ['ring-4', 'ring-amber-400/90', 'ring-offset-2', 'ring-offset-slate-950', 'animate-pulse'];
+] as const;
 
 export const DemoTourOverlay: React.FC<Props> = ({ onOverrideChange, onClose }) => {
-  const { mutate, showToast, simMinute, setSimSpeed, startDemoMode, exitDemoMode } = useKitchen();
-
+  const { state, mutateDemo, simMinute, setSimMinute, setSimSpeed } = useKitchen();
   const [stepIndex, setStepIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [speedMult, setSpeedMult] = useState<1 | 2>(1);
   const [completed, setCompleted] = useState(false);
-  const [cursorPos, setCursorPos] = useState<{ x: number; y: number; visible: boolean }>({
-    x: window.innerWidth / 2,
-    y: window.innerHeight / 2,
-    visible: false,
-  });
-  const [clicking, setClicking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [cursorPos, setCursorPos] = useState({ x: 0, y: 0, visible: false });
+  const [playingGantt, setPlayingGantt] = useState(false);
 
-  const pausedRef = useRef(paused);
-  pausedRef.current = paused;
-  const speedMultRef = useRef(speedMult);
-  speedMultRef.current = speedMult;
-  const simMinuteRef = useRef(simMinute);
-  simMinuteRef.current = simMinute;
-  const highlightedElRef = useRef<HTMLElement | null>(null);
-
-  const clearHighlight = useCallback(() => {
-    if (highlightedElRef.current) {
-      highlightedElRef.current.classList.remove(...HIGHLIGHT_CLASSES);
-      highlightedElRef.current = null;
-    }
-  }, []);
+  const current = useRef({ state, paused, speedMult, simMinute, setSimMinute, setSimSpeed });
+  current.current = { state, paused, speedMult, simMinute, setSimMinute, setSimSpeed };
+  const cancelled = useRef(false);
+  const orderId = useRef<string | null>(null);
 
   useEffect(() => {
-    startDemoMode();
-    return () => {
-      clearHighlight();
-      exitDemoMode();
-    };
-  }, [startDemoMode, exitDemoMode, clearHighlight]);
-
-  const waitWithPause = useCallback(async (ms: number, isCancelled: () => boolean) => {
-    let remaining = ms;
-    while (remaining > 0 && !isCancelled()) {
-      await new Promise((r) => setTimeout(r, 80));
-      if (!pausedRef.current) {
-        remaining -= 80 * speedMultRef.current;
-      }
-    }
-  }, []);
-
-  const waitForSelector = useCallback(
-    async (selector: string, timeoutMs: number, isCancelled: () => boolean): Promise<HTMLElement | null> => {
-      const deadline = performance.now() + timeoutMs;
-      while (performance.now() < deadline && !isCancelled()) {
-        const el = document.querySelector(selector) as HTMLElement | null;
-        if (el) return el;
-        await new Promise((r) => setTimeout(r, 100));
-      }
-      return null;
-    },
-    []
-  );
-
-  const pointToElement = useCallback(
-    (el: HTMLElement) => {
-      clearHighlight();
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.classList.add(...HIGHLIGHT_CLASSES);
-      highlightedElRef.current = el;
-
-      const rect = el.getBoundingClientRect();
-      setCursorPos({
-        x: rect.left + rect.width / 2,
-        y: rect.top + rect.height / 2,
-        visible: true,
-      });
-    },
-    [clearHighlight]
-  );
-
-  const triggerClickRipple = useCallback(() => {
-    setClicking(true);
-    setTimeout(() => setClicking(false), 500);
-  }, []);
+    if (!playingGantt) return;
+    setSimSpeed(paused ? 0 : 10);
+  }, [paused, playingGantt, setSimSpeed]);
 
   useEffect(() => {
-    const step = TOUR_STEPS[stepIndex];
-    if (!step) return;
+    let stale = false;
+    const isCancelled = () => stale || cancelled.current;
+    const nextFrame = () => new Promise<number>((resolve) => requestAnimationFrame(resolve));
 
-    let cancelled = false;
-    const isCancelled = () => cancelled;
-
-    onOverrideChange({
-      role: step.role,
-      stationId: step.stationId,
-      tab: step.tab,
-    });
-
-    const runScene = async () => {
-      await waitWithPause(450, isCancelled);
-      if (cancelled) return;
-
-      for (const action of step.actions) {
-        if (cancelled) return;
-
-        if (action.kind === 'wait') {
-          await waitWithPause(action.ms, isCancelled);
-        } else if (action.kind === 'waitSim') {
-          const targetMin = simMinuteRef.current + action.deltaMin;
-          let guardMs = 15000;
-          while (simMinuteRef.current < targetMin && guardMs > 0 && !cancelled) {
-            await new Promise((r) => setTimeout(r, 100));
-            if (!pausedRef.current) guardMs -= 100;
-          }
-        } else if (action.kind === 'setSimSpeed') {
-          setSimSpeed(action.speed);
-        } else if (action.kind === 'switchView') {
-          onOverrideChange({ role: action.role, stationId: action.stationId, tab: action.tab });
-          await waitWithPause(250, isCancelled);
-        } else if (action.kind === 'narrate') {
-          showToast(action.msg, action.level ?? 'ok');
-        } else if (action.kind === 'mutate') {
-          await mutate({
-            url: action.url,
-            body: action.body ?? {},
-            queueableOffline: false,
-            label: action.label,
-          }).catch(() => {});
-          await waitWithPause(250, isCancelled);
-        } else if (action.kind === 'point' || action.kind === 'click') {
-          const el = await waitForSelector(action.selector, action.timeoutMs ?? 2800, isCancelled);
-          if (cancelled) return;
-          if (!el) {
-            showToast(`Demo: selector no visible (${action.selector}), continuando`, 'warn');
-            continue;
-          }
-          pointToElement(el);
-          await waitWithPause(650, isCancelled);
-          if (cancelled) return;
-          if (action.kind === 'click') {
-            triggerClickRipple();
-            el.click();
-            await waitWithPause(250, isCancelled);
-          }
+    const waitFor = async (ready: () => boolean, message: string, timeout = 4000) => {
+      let last = performance.now();
+      let elapsed = 0;
+      while (!isCancelled()) {
+        const now = await nextFrame();
+        if (isCancelled()) break;
+        if (!current.current.paused) {
+          if (ready()) return;
+          elapsed += Math.max(0, now - last);
+          if (elapsed >= timeout) throw new Error(message);
         }
+        last = now;
       }
-
-      clearHighlight();
-      if (cancelled) return;
-
-      if (stepIndex < TOUR_STEPS.length - 1) {
-        setStepIndex((i) => i + 1);
-      } else {
-        setCompleted(true);
-        setPaused(true);
-      }
+      throw new Error('Recorrido finalizado.');
     };
 
-    runScene();
-    return () => {
-      cancelled = true;
-      clearHighlight();
+    const showView = async (role: RoleCode, tab: string | null, stationId: string | null = null, target?: string) => {
+      setCursorPos({ x: 0, y: 0, visible: false });
+      onOverrideChange({ role, tab, stationId });
+      const view = [role, stationId ?? '', tab ?? ''].join(':');
+      await waitFor(() => {
+        const panel = document.querySelector<HTMLElement>('[data-demo-view]');
+        return panel?.dataset.demoView === view && (!target || !!panel.querySelector(target));
+      }, 'La vista de ' + ROLE_LABELS[role] + ' no terminó de cargar.');
     };
-  }, [
-    stepIndex,
-    clearHighlight,
-    mutate,
-    onOverrideChange,
-    pointToElement,
-    setSimSpeed,
-    showToast,
-    triggerClickRipple,
-    waitForSelector,
-    waitWithPause,
-  ]);
+
+    const pointAt = (selector: string) => {
+      const element = document.querySelector('[data-demo-view] ' + selector);
+      if (!element) return;
+      element.scrollIntoView({ block: 'center' });
+      const rect = element.getBoundingClientRect();
+      setCursorPos({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, visible: true });
+    };
+
+    const present = async (ms: number) => {
+      let remaining = ms;
+      let last = performance.now();
+      await waitFor(() => {
+        const now = performance.now();
+        remaining -= Math.min(now - last, 50) * current.current.speedMult;
+        last = now;
+        return remaining <= 0;
+      }, 'No se pudo mostrar la escena.', ms * 4 + 8000);
+    };
+
+    const change = async (url: string, label: string, body: Record<string, unknown> = {}) => {
+      await waitFor(() => true, label);
+      const next = mutateDemo({ url, body, label, queueableOffline: false });
+      await waitFor(() => {
+        const panel = document.querySelector<HTMLElement>('[data-demo-seq]');
+        return Number(panel?.dataset.demoSeq) >= next.eventSeq;
+      }, 'La vista no confirmó el cambio de ' + label + '.');
+      return next;
+    };
+
+    const getOrder = () => {
+      const order = current.current.state?.orders.find((candidate) => candidate.id === orderId.current);
+      if (!order) throw new Error('No se encontró la comanda de la Mesa 1.');
+      return order;
+    };
+
+    const run = async () => {
+      switch (stepIndex) {
+        case 0:
+          await showView('chef_ejecutivo', 'ops', null, '[data-demo-target="btn-station-toggle"]');
+          await change('/api/fm/retrain', 'entrenar el modelo demo');
+          break;
+        case 1: {
+          await showView('mozo', 'new', null, '[data-demo-target="btn-submit-order"]');
+          pointAt('[data-demo-target="btn-submit-order"]');
+          await present(650);
+          const next = await change('/api/orders', 'enviar la comanda', DEMO_ORDER);
+          orderId.current = next.orders[0]?.id ?? null;
+          await showView('mozo', 'orders', null, '[data-demo-target="mozo-tab-orders"]');
+          break;
+        }
+        case 2:
+          await showView('chef_ejecutivo', 'ops', null, '[data-demo-target="btn-station-toggle"]');
+          await change('/api/orders/' + getOrder().id + '/priority', 'subir la prioridad', { priorityLevel: 3, reason: 'Prioridad de la comanda demo' });
+          pointAt('[data-demo-target="btn-station-toggle"]');
+          await present(650);
+          await change('/api/stations/st-plancha/status', 'declarar la contingencia', { status: 'fuera_servicio' });
+          break;
+        case 3: {
+          const order = getOrder();
+          const operations = current.current.state?.operations.filter((op) => op.order_id === order.id) ?? [];
+          for (const stationId of ['st-frios', 'st-freidora', 'st-parrilla']) {
+            const tasks = operations.filter((op) => op.assigned_station_id === stationId);
+            if (tasks.length === 0) continue;
+            await showView('cocinero', null, stationId, '[data-demo-station="' + stationId + '"]');
+            if (stationId === 'st-freidora') {
+              const batchKey = tasks[0]?.batch_key;
+              pointAt('[data-demo-target="btn-batch-start"]');
+              await present(550);
+              await change('/api/operations/batch-start', 'iniciar el lote', { stationId, batchKey });
+            }
+            for (const op of tasks) {
+              if (stationId !== 'st-freidora') {
+                pointAt('[data-demo-target="btn-op-start"]');
+                await present(450);
+                await change('/api/operations/' + op.id + '/start', 'iniciar ' + op.operation_name);
+              }
+              pointAt('[data-demo-target="btn-op-complete"]');
+              await present(450);
+              await change('/api/operations/' + op.id + '/complete', 'completar ' + op.operation_name);
+            }
+          }
+          if (getOrder().status !== 'listo_despacho') throw new Error('La comanda sigue pendiente de preparación.');
+          break;
+        }
+        case 4:
+          await showView('chef_ejecutivo', 'recetas', null, '[data-demo-target="btn-fm-retrain"]');
+          await present(1800);
+          await showView('chef_ejecutivo', 'mozos', null, '[data-demo-target="mozo-tab-orders"]');
+          break;
+        case 5:
+          await showView('mozo', 'orders', null, '[data-demo-target="btn-deliver-order"]');
+          pointAt('[data-demo-target="btn-deliver-order"]');
+          await present(650);
+          await change('/api/orders/' + getOrder().id + '/deliver', 'confirmar la entrega');
+          break;
+        case 6:
+          await showView('dueno', 'roi', null, '[data-demo-target="gantt-speed-10"]');
+          await present(1800);
+          await showView('dueno', 'gantt', null, '[data-demo-target="gantt-speed-10"]');
+          pointAt('[data-demo-target="gantt-speed-10"]');
+          current.current.setSimMinute(0);
+          setPlayingGantt(true);
+          await waitFor(() => current.current.simMinute >= 1, 'El reloj del Gantt no avanzó.', 12000);
+          setPlayingGantt(false);
+          current.current.setSimSpeed(0);
+          break;
+      }
+
+      await present(1700);
+      setCursorPos({ x: 0, y: 0, visible: false });
+      if (stepIndex < TOUR_STEPS.length - 1) setStepIndex(stepIndex + 1);
+      else setCompleted(true);
+    };
+
+    run().catch((reason: unknown) => {
+      if (isCancelled()) return;
+      setPlayingGantt(false);
+      current.current.setSimSpeed(0);
+      setCursorPos({ x: 0, y: 0, visible: false });
+      setError(reason instanceof Error ? reason.message : 'No se pudo continuar el recorrido.');
+    });
+    return () => { stale = true; };
+  }, [stepIndex, mutateDemo, onOverrideChange]);
 
   const currentStep = TOUR_STEPS[stepIndex];
   if (!currentStep) return null;
 
   const handleExit = () => {
-    clearHighlight();
-    onOverrideChange(null);
-    exitDemoMode();
+    cancelled.current = true;
     onClose();
   };
 
@@ -387,9 +246,6 @@ export const DemoTourOverlay: React.FC<Props> = ({ onOverrideChange, onClose }) 
           }}
           className="pointer-events-none fixed left-0 top-0 z-[70] -ml-2 -mt-2"
         >
-          {clicking && (
-            <span className="absolute -left-3 -top-3 h-10 w-10 animate-ping rounded-full bg-amber-400/60" />
-          )}
           <svg
             width="28"
             height="28"
@@ -427,33 +283,21 @@ export const DemoTourOverlay: React.FC<Props> = ({ onOverrideChange, onClose }) 
                 Paso {stepIndex + 1}/{TOUR_STEPS.length}
               </span>
               <span className="truncate font-display text-xs font-bold text-white">
-                {completed ? 'Tour completado' : currentStep.title}
+                {completed ? 'Recorrido completado' : currentStep.title}
               </span>
             </div>
             <p className="mt-1 text-xs text-slate-300">{currentStep.narration}</p>
+            {error && <p role="alert" className="mt-1 text-xs text-rose-300">{error}</p>}
           </div>
 
           <div className="flex items-center gap-1.5">
-            {!completed && (
+            {!completed && !error && (
               <button
                 onClick={() => setPaused((p) => !p)}
                 className="flex items-center gap-1 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
               >
                 {paused ? <Play className="h-3.5 w-3.5 text-emerald-400" /> : <Pause className="h-3.5 w-3.5 text-amber-400" />}
                 {paused ? 'Reanudar' : 'Pausar'}
-              </button>
-            )}
-
-            {stepIndex < TOUR_STEPS.length - 1 && (
-              <button
-                onClick={() => {
-                  setCompleted(false);
-                  setStepIndex((i) => i + 1);
-                }}
-                className="flex items-center gap-1 rounded-xl bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-700"
-              >
-                <SkipForward className="h-3.5 w-3.5 text-sky-400" />
-                Siguiente
               </button>
             )}
 
