@@ -1,7 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch, flushOfflineQueue, loadOfflineQueue, mutateWithOfflineSupport } from '../../api/client';
 import { applyDemoMutation } from '../../context/demoReducer';
-import { createLocalDemoFallbackState } from '../../modules/simulation/demo-seed.fixture';
+import { createDemoTurnState, type DemoTurnState } from '../../modules/simulation/demo-seed.fixture';
 import { deriveKitchenStateAtMinute } from '../../modules/simulation/derive-kitchen-state.util';
 import { KitchenState } from '../../types';
 import { useAuth } from './auth.context';
@@ -26,6 +26,7 @@ interface KitchenSyncContextValue {
   exitDemoMode: () => void;
   resetSyncState: () => void;
   mutate: (params: MutateParams) => Promise<{ queued: boolean; data?: unknown }>;
+  mutateDemo: (params: MutateParams) => KitchenState;
   fetchState: () => Promise<void>;
   sendWsMessage: (msg: Record<string, unknown>) => void;
 }
@@ -35,12 +36,14 @@ const KitchenSyncContext = createContext<KitchenSyncContextValue | null>(null);
 export const KitchenSyncProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { session } = useAuth();
   const { showToast } = useToast();
-  const { simMinute, setSimMinute, setSimSpeed, setMaxSimTime } = useSimClock();
-  const { resetFloorFocus } = useFloorFocus();
+  const { simMinute, simSpeed, setSimMinute, setSimSpeed, setMaxSimTime } = useSimClock();
+  const { isolateFloorFocus } = useFloorFocus();
 
   const [serverState, setServerState] = useState<KitchenState | null>(null);
   const [demoState, setDemoState] = useState<KitchenState | null>(null);
-  const [demoActive, setDemoActive] = useState(false);
+  const demoStateRef = useRef<DemoTurnState | null>(null);
+  const restoreLiveView = useRef<(() => void) | null>(null);
+  const demoActive = demoState !== null;
   const [wsStatus, setWsStatus] = useState<'connecting' | 'connected' | 'offline'>('connecting');
   const [offlineCount, setOfflineCount] = useState(() => loadOfflineQueue().length);
 
@@ -140,7 +143,7 @@ export const KitchenSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
     };
   }, [session, fetchState, showToast]);
 
-  const rawState = demoActive ? demoState ?? serverState : serverState;
+  const rawState = demoState ?? serverState;
 
   useEffect(() => {
     const sched = rawState?.latestSchedule;
@@ -162,55 +165,49 @@ export const KitchenSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
   );
 
   const startDemoMode = useCallback(() => {
-    if (serverState && serverState.dishes.length > 0) {
-      setDemoState(structuredClone(serverState));
-    } else {
-      setDemoState(createLocalDemoFallbackState());
-    }
+    if (demoStateRef.current) return;
+    const restoreFloorFocus = isolateFloorFocus();
+    restoreLiveView.current = () => {
+      setSimSpeed(simSpeed);
+      setSimMinute(simMinute);
+      restoreFloorFocus();
+    };
+    const initialState = createDemoTurnState();
+    demoStateRef.current = initialState;
+    setDemoState(initialState);
     setSimMinute(0);
     setSimSpeed(0);
-    setDemoActive(true);
-  }, [serverState, setSimMinute, setSimSpeed]);
+  }, [simMinute, simSpeed, setSimMinute, setSimSpeed, isolateFloorFocus]);
 
   const exitDemoMode = useCallback(() => {
-    setDemoActive(false);
+    demoStateRef.current = null;
     setDemoState(null);
-    setSimSpeed(0);
-    setSimMinute(0);
-    resetFloorFocus();
-  }, [setSimMinute, setSimSpeed, resetFloorFocus]);
+    restoreLiveView.current?.();
+    restoreLiveView.current = null;
+  }, []);
 
   const resetSyncState = useCallback(() => {
     setServerState(null);
+    demoStateRef.current = null;
+    restoreLiveView.current?.();
+    restoreLiveView.current = null;
     setDemoState(null);
-    setDemoActive(false);
+  }, []);
+
+  const mutateDemo = useCallback((params: MutateParams) => {
+    const previous = demoStateRef.current;
+    if (!previous) throw new Error('El turno demo ya terminó.');
+    const next = applyDemoMutation(previous, params.url, (params.body as Record<string, unknown>) ?? {});
+    if (next === previous) throw new Error(`No se pudo completar: ${params.label}.`);
+    demoStateRef.current = next;
+    setDemoState(next);
+    return next;
   }, []);
 
   const mutate = useCallback(
     async (params: MutateParams): Promise<{ queued: boolean; data?: unknown }> => {
-      if (demoActive) {
-        if (params.url === '/api/demo/rush-hour') {
-          try {
-            const res = await apiFetch('/api/demo/rush-hour', { method: 'POST', body: '{}' });
-            const fresh = await apiFetch<KitchenState>('/api/state');
-            setDemoState(fresh);
-            setSimMinute(0);
-            return { queued: false, data: res };
-          } catch {
-            setSimMinute(0);
-            return { queued: false };
-          }
-        }
-        setDemoState((prev) => {
-          const base = prev ?? serverState;
-          if (!base) return prev;
-          return applyDemoMutation(
-            base,
-            params.url,
-            (params.body as Record<string, unknown>) ?? {},
-            simMinute
-          );
-        });
+      if (demoActive || demoStateRef.current) {
+        mutateDemo(params);
         return { queued: false };
       }
 
@@ -219,14 +216,14 @@ export const KitchenSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
         onQueueChange: setOfflineCount,
       });
     },
-    [demoActive, serverState, simMinute, setSimMinute]
+    [demoActive, mutateDemo]
   );
 
   const sendWsMessage = useCallback((msg: Record<string, unknown>) => {
-    if (wsRef.current?.readyState === WebSocket.OPEN) {
+    if (!demoActive && !demoStateRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
       wsRef.current.send(JSON.stringify(msg));
     }
-  }, []);
+  }, [demoActive]);
 
   const value = useMemo<KitchenSyncContextValue>(
     () => ({
@@ -239,6 +236,7 @@ export const KitchenSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
       exitDemoMode,
       resetSyncState,
       mutate,
+      mutateDemo,
       fetchState,
       sendWsMessage,
     }),
@@ -251,6 +249,7 @@ export const KitchenSyncProvider: React.FC<{ children: React.ReactNode }> = ({ c
       exitDemoMode,
       resetSyncState,
       mutate,
+      mutateDemo,
       fetchState,
       sendWsMessage,
     ]

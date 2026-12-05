@@ -23,6 +23,8 @@ function AppShell() {
     offlineCount,
     toast,
     demoActive,
+    startDemoMode,
+    exitDemoMode,
     fetchState,
     selectProfile,
     logout,
@@ -64,6 +66,9 @@ function AppShell() {
 
   const effectiveRole = demoOverride?.role ?? session.activeRole;
   const effectiveStation = demoOverride ? demoOverride.stationId : session.activeStationId;
+  const demoView = demoOverride
+    ? [effectiveRole, effectiveStation ?? '', demoOverride.tab ?? ''].join(':')
+    : undefined;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -131,14 +136,18 @@ function AppShell() {
 
           <div className="flex flex-wrap items-center gap-2">
             <button
-              onClick={() => setShowDemoTour(true)}
+              disabled={demoActive}
+              onClick={() => {
+                startDemoMode();
+                setShowDemoTour(true);
+              }}
               className="flex items-center gap-1.5 rounded-xl bg-amber-500/15 border border-amber-500/40 px-3 py-1.5 text-xs font-bold text-amber-300 hover:bg-amber-500/25"
             >
               <Sparkles className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Modo Demo</span> ≤3m
             </button>
 
-            {roles.length > 1 && (
+            {!demoActive && roles.length > 1 && (
               <button
                 onClick={() => setShowProfilePicker(true)}
                 className="flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
@@ -158,6 +167,7 @@ function AppShell() {
 
             <button
               onClick={logout}
+              disabled={demoActive}
               title="Cerrar sesión"
               className="rounded-xl border border-slate-800 bg-slate-900 p-2 text-slate-400 hover:text-rose-400"
             >
@@ -167,11 +177,16 @@ function AppShell() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-7xl flex-1 p-4">
+      <main
+        key={demoView ?? 'live'}
+        data-demo-view={state && demoActive ? demoView : undefined}
+        data-demo-seq={demoActive ? state?.eventSeq : undefined}
+        className="mx-auto w-full max-w-7xl flex-1 p-4"
+      >
         {!state ? (
           <div className="py-12 text-center text-sm text-slate-400">Cargando estado de cocina...</div>
         ) : effectiveRole === 'mozo' ? (
-          <MozoView />
+          <MozoView initialTab={demoOverride?.tab === 'new' ? 'new' : 'orders'} />
         ) : effectiveRole === 'cocinero' ? (
           <CocineroView initialStationId={effectiveStation} />
         ) : effectiveRole === 'chef_ejecutivo' ? (
@@ -195,10 +210,14 @@ function AppShell() {
         </div>
       )}
 
-      {showDemoTour && state && (
+      {showDemoTour && demoActive && (
         <DemoTourOverlay
           onOverrideChange={setDemoOverride}
-          onClose={() => setShowDemoTour(false)}
+          onClose={() => {
+            setDemoOverride(null);
+            setShowDemoTour(false);
+            exitDemoMode();
+          }}
         />
       )}
     </div>

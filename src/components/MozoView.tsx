@@ -6,11 +6,12 @@ import { Clock, Eye } from 'lucide-react';
 
 interface Props {
   readOnly?: boolean;
+  initialTab?: 'orders' | 'new';
 }
 
-export const MozoView: React.FC<Props> = ({ readOnly = false }) => {
+export const MozoView: React.FC<Props> = ({ readOnly = false, initialTab = 'orders' }) => {
   const { state, mutate, showToast, sendWsMessage } = useKitchen();
-  const [tab, setTab] = useState<'orders' | 'new'>('orders');
+  const [tab, setTab] = useState(initialTab);
   const [exOrderId, setExOrderId] = useState<string | null>(null);
   const [exType, setExType] = useState<'modificar' | 'cancelar' | 'urgencia'>('urgencia');
   const [exReason, setExReason] = useState('');
@@ -112,7 +113,7 @@ export const MozoView: React.FC<Props> = ({ readOnly = false }) => {
       )}
 
       {!readOnly && tab === 'new' ? (
-        <NewOrderForm onCreated={() => setTab('orders')} />
+        <NewOrderForm onCreated={() => setTab('orders')} previewDemoOrder={initialTab === 'new'} />
       ) : (
         <ActiveOrdersList
           activeOrders={activeOrders}

@@ -1,25 +1,26 @@
 import React, { useState } from 'react';
 import { useKitchen } from '../../context/KitchenContext';
+import { DEMO_ORDER } from '../../modules/simulation/demo-seed.fixture';
 import { evaluateDishAvailability } from '../../utils/dishAvailability';
+import { COURSE_NAMES } from '../../utils/courseNames';
 import { AlertTriangle, Minus, Plus, Send } from 'lucide-react';
-
-const WAVE_NAMES: Record<number, string> = {
-  1: 'Oleada 1: Entrada / Rápido',
-  2: 'Oleada 2: Fondo (+5 min)',
-  3: 'Oleada 3: Postre (+5 min)',
-};
 
 interface Props {
   onCreated: () => void;
+  previewDemoOrder?: boolean;
 }
 
-export const NewOrderForm: React.FC<Props> = ({ onCreated }) => {
+export const NewOrderForm: React.FC<Props> = ({ onCreated, previewDemoOrder = false }) => {
   const { state, mutate, showToast, stationStaffOff } = useKitchen();
   const [tableId, setTableId] = useState<string>(state?.tables[0]?.id ?? 'tbl-1');
-  const [dinersCount, setDinersCount] = useState(4);
+  const [dinersCount, setDinersCount] = useState(previewDemoOrder ? DEMO_ORDER.dinersCount : 4);
   const [priorityLevel, setPriorityLevel] = useState(1);
   const [notes, setNotes] = useState('');
-  const [cart, setCart] = useState<Record<string, { qty: number; wave: number }>>({});
+  const [cart, setCart] = useState<Record<string, { qty: number; wave: number }>>(() =>
+    previewDemoOrder
+      ? Object.fromEntries(DEMO_ORDER.items.map((item) => [item.dishId, { qty: item.quantity, wave: item.courseWave }]))
+      : {}
+  );
   const [submitting, setSubmitting] = useState(false);
 
   if (!state) return null;
@@ -161,12 +162,13 @@ export const NewOrderForm: React.FC<Props> = ({ onCreated }) => {
                   )}
                 </div>
                 <div className="text-[11px] text-slate-400">
-                  S/ {d.price_pen.toFixed(2)} • {WAVE_NAMES[wave]}
+                  S/ {d.price_pen.toFixed(2)} • {COURSE_NAMES[wave]}
                 </div>
               </div>
               <div className="flex items-center gap-2">
                 {qty > 0 && (
                   <select
+                    aria-label="Momento del servicio"
                     value={wave}
                     onChange={(e) =>
                       setCart((prev) => ({
@@ -176,9 +178,9 @@ export const NewOrderForm: React.FC<Props> = ({ onCreated }) => {
                     }
                     className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-amber-300"
                   >
-                    <option value={1}>Oleada 1</option>
-                    <option value={2}>Oleada 2</option>
-                    <option value={3}>Oleada 3</option>
+                    <option value={1}>{COURSE_NAMES[1]}</option>
+                    <option value={2}>{COURSE_NAMES[2]}</option>
+                    <option value={3}>{COURSE_NAMES[3]}</option>
                   </select>
                 )}
                 <button

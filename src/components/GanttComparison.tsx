@@ -218,7 +218,7 @@ export const GanttComparison: React.FC = () => {
             <span className="font-mono text-xs text-slate-400 line-through">FIFO {schedule.fifoTableDispersionMin}m</span>
           </div>
           <p className="mt-1 text-xs text-amber-200/80">
-            {Number(dispGain) >= 0 ? `-${dispGain}% desfase en mesa` : 'Alineación por oleada'}
+            {Number(dispGain) >= 0 ? `-${dispGain}% desfase en mesa` : 'Alineación del servicio'}
           </p>
         </div>
 
@@ -231,7 +231,7 @@ export const GanttComparison: React.FC = () => {
             <span className="font-mono text-2xl font-bold text-sky-400">{schedule.fjsspAvgWaitMin}m</span>
             <span className="font-mono text-xs text-slate-400">vs FIFO {schedule.fifoAvgWaitMin}m</span>
           </div>
-          <p className="mt-1 text-xs text-slate-400">Incluye ventana 5 min entre oleadas</p>
+          <p className="mt-1 text-xs text-slate-400">Objetivo de 5 min entre tiempos del servicio</p>
         </div>
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
@@ -397,13 +397,13 @@ export const GanttComparison: React.FC = () => {
 
         <div className="flex flex-wrap items-center gap-3 text-xs text-slate-300">
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> Oleada 1 (Entrada)
+            <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" /> Entrada
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Oleada 2 (Fondo)
+            <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" /> Fondo
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Oleada 3 (Postre)
+            <span className="h-2.5 w-2.5 rounded-sm bg-emerald-500" /> Postre
           </span>
           <span className="flex items-center gap-1.5">
             <Lock className="h-3 w-3 text-white" /> En curso

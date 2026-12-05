@@ -31,7 +31,7 @@ const ROLE_META: Record<RoleCode, { desc: string; color: string; icon: React.Rea
     icon: <UtensilsCrossed className="h-8 w-8" />,
   },
   mozo: {
-    desc: 'Toma de comandas por oleadas, seguimiento y entrega en mesa',
+    desc: 'Toma de comandas por tiempos del servicio, seguimiento y entrega en mesa',
     color: 'from-rose-500/20 to-rose-600/5 border-rose-500/40 text-rose-300',
     icon: <ClipboardList className="h-8 w-8" />,
   },
