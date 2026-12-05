@@ -240,7 +240,7 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
         </form>
         <details className="px-1 text-xs leading-relaxed text-slate-400">
           <summary className="w-fit cursor-pointer text-slate-300">Consultar PINs de demostración</summary>
-          <p className="mt-2">Dueño 1111 · Admin 2222 · Chef 3333 · Jefe 4444 · Cocineros 5555–5558 · Mozos 6666–6667</p>
+          <p className="mt-2">Dueño 1111 · Admin 2222 · Chefs Ejecutivos 3333 / 4444 · Cocineros 5555–5558 · Mozos 6666–6667</p>
         </details>
       </div>
     </div>

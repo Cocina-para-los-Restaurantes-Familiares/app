@@ -1,3 +1,4 @@
+import { ConflictError } from '../../../shared/domain/domain-error.js';
 import { DatabaseSync } from 'node:sqlite';
 import { RoleCode } from '../../../shared/domain/actor.vo.js';
 import { newId } from '../../../utils/crypto.js';
@@ -226,9 +227,9 @@ export class SqliteIamRepository implements IamRepository {
     roles: Array<{ roleCode: RoleCode; stationId?: string | null }>;
     now: string;
   }): void {
-    this.db
+    const inserted = this.db
       .prepare(
-        'INSERT INTO users (id, full_name, username, pin_hash, password_hash, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?)'
+        'INSERT INTO users (id, full_name, username, pin_hash, password_hash, is_active, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 1, ?, ?) ON CONFLICT(username) DO NOTHING'
       )
       .run(
         params.userId,
@@ -239,6 +240,8 @@ export class SqliteIamRepository implements IamRepository {
         params.now,
         params.now
       );
+
+    if (inserted.changes === 0) throw new ConflictError('El nombre de usuario ya existe');
 
     const insRole = this.db.prepare(
       'INSERT INTO user_roles (id, user_id, role_code, assigned_station_id, created_at) VALUES (?, ?, ?, ?, ?)'

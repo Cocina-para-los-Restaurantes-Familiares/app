@@ -284,7 +284,7 @@ export const PixelFloorView: React.FC = () => {
             <span className="inline-block h-2.5 w-2.5 bg-slate-100 border border-amber-400" /> Cocinero
           </span>
           <span className="flex items-center gap-1">
-            <span className="inline-block h-2.5 w-2.5 bg-amber-500" /> Jefe / Chef
+            <span className="inline-block h-2.5 w-2.5 bg-amber-500" /> Chef Ejecutivo
           </span>
         </div>
       </div>
@@ -437,7 +437,7 @@ export const PixelFloorView: React.FC = () => {
             highlightColor="#fbbf24"
             hatColor="#fef3c7"
             stepPhase={tickCount}
-            label="JEFE"
+            label="CHEF"
           />
 
           {state.tables.map((tbl) => {

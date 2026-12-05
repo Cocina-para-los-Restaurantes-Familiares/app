@@ -59,7 +59,9 @@ export class LoginUseCase {
       throw new ForbiddenError('El usuario no tiene cargos asignados');
     }
 
-    const stationId = firstRole.assignedStationId ?? user.defaultStationId ?? null;
+    const stationId = resolveStationForRole(
+      firstRole.roleCode, undefined, firstRole.assignedStationId, user.defaultStationId
+    );
     const sessionId = this.idGen();
     const now = new Date().toISOString();
     const expiresAt = new Date(Date.now() + 1000 * 60 * 60 * 16).toISOString();

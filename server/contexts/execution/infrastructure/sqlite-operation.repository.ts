@@ -103,14 +103,14 @@ export class SqliteOperationRepository implements OperationRepository {
     activeInProgressCount: number;
   } {
     const stationRow = this.db
-      .prepare('SELECT parallel_capacity FROM stations WHERE id = ?')
+      .prepare("SELECT parallel_capacity FROM stations WHERE id = ? AND status = 'operativa'")
       .get(stationId) as { parallel_capacity: number } | undefined;
     const activeRow = this.db
       .prepare("SELECT COUNT(*) AS cnt FROM kitchen_operations WHERE assigned_station_id = ? AND status = 'en_curso'")
       .get(stationId) as { cnt: number };
 
     return {
-      parallelCapacity: Number(stationRow?.parallel_capacity ?? 2),
+      parallelCapacity: Number(stationRow?.parallel_capacity ?? 0),
       activeInProgressCount: Number(activeRow?.cnt ?? 0),
     };
   }

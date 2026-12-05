@@ -1,6 +1,6 @@
 import React from 'react';
 import { ROLE_LABELS, RoleCode, Station, UserRoleInfo } from '../types';
-import { ChefHat, ClipboardList, Crown, Flame, Settings, UtensilsCrossed } from 'lucide-react';
+import { ChefHat, ClipboardList, Crown, Settings, UtensilsCrossed } from 'lucide-react';
 
 interface Props {
   userName: string;
@@ -21,14 +21,9 @@ const ROLE_META: Record<RoleCode, { desc: string; color: string; icon: React.Rea
     icon: <Settings className="h-8 w-8" />,
   },
   chef_ejecutivo: {
-    desc: 'Carta, recetas, precedencias y supervisión global de despacho',
+    desc: 'Estaciones, prioridades, despacho, recetas y planificación',
     color: 'from-purple-500/20 to-purple-600/5 border-purple-500/40 text-purple-300',
     icon: <ChefHat className="h-8 w-8" />,
-  },
-  jefe_cocina: {
-    desc: 'Coordinación en terreno, prioridades, estaciones y Gantt FJSSP',
-    color: 'from-emerald-500/20 to-emerald-600/5 border-emerald-500/40 text-emerald-300',
-    icon: <Flame className="h-8 w-8" />,
   },
   cocinero: {
     desc: 'Cola filtrada por estación, lotes y confirmación en 1 toque',

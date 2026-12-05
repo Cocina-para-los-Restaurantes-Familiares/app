@@ -81,7 +81,7 @@ export const DemoModal: React.FC<Props> = ({ state, onClose, onToast }) => {
           </li>
           <li className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
             <strong className="text-amber-300">3. Comparativa FJSSP vs FIFO:</strong> Observa el Gantt en vivo, inicia lotes como Cocinero (bloqueo{' '}
-            <code className="text-amber-200">en_curso</code>) y prueba poner una estación fuera de servicio como Jefe de Cocina.
+            <code className="text-amber-200">en_curso</code>) y prueba poner una estación fuera de servicio como Chef Ejecutivo.
           </li>
         </ol>
 

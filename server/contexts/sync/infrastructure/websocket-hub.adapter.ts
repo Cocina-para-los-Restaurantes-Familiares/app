@@ -3,6 +3,8 @@ import { WebSocketServer, WebSocket } from 'ws';
 import { getDb, getSystemState } from '../../../db/connection.js';
 import { getFullStateSnapshot } from './sqlite-state-snapshot.query.js';
 
+import { getActorForSession } from '../../iam/infrastructure/auth.middleware.js';
+
 interface ExtWebSocket extends WebSocket {
   isAlive: boolean;
   sessionId?: string;
@@ -14,40 +16,16 @@ interface ExtWebSocket extends WebSocket {
 let wss: WebSocketServer | null = null;
 let heartbeatTimer: NodeJS.Timeout | null = null;
 
-function parseCookies(cookieHeader: string | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (!cookieHeader) return out;
-  for (const part of cookieHeader.split(';')) {
-    const idx = part.indexOf('=');
-    if (idx === -1) continue;
-    const key = part.slice(0, idx).trim();
-    const val = decodeURIComponent(part.slice(idx + 1).trim());
-    out[key] = val;
+function refreshClientSession(ws: ExtWebSocket): boolean {
+  const actor = getActorForSession(ws.sessionId);
+  if (!actor) {
+    ws.close(1008, 'Sesión no válida');
+    return false;
   }
-  return out;
-}
-
-function refreshClientSession(extWs: ExtWebSocket): void {
-  if (!extWs.sessionId) return;
-  try {
-    const db = getDb();
-    const sess = db
-      .prepare(
-        `SELECT s.active_role, s.active_station_id, u.full_name
-         FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.id = ?`
-      )
-      .get(extWs.sessionId) as
-      | { active_role: string; active_station_id: string | null; full_name: string }
-      | undefined;
-    if (sess) {
-      extWs.activeRole = sess.active_role;
-      extWs.activeStationId = sess.active_station_id;
-      extWs.userName = sess.full_name;
-    }
-  } catch {
-    // ignore lookup error
-  }
+  ws.activeRole = actor.activeRole;
+  ws.activeStationId = actor.activeStationId;
+  ws.userName = actor.fullName;
+  return true;
 }
 
 export function filterSnapshotForClient(
@@ -59,7 +37,6 @@ export function filterSnapshotForClient(
     !activeRole ||
     activeRole === 'dueno' ||
     activeRole === 'admin_local' ||
-    activeRole === 'jefe_cocina' ||
     activeRole === 'chef_ejecutivo'
   ) {
     return snapshot;
@@ -95,12 +72,8 @@ export function initWebSocketHub(server: http.Server): WebSocketServer {
     const extWs = ws as ExtWebSocket;
     extWs.isAlive = true;
 
-    const cookies = parseCookies(req.headers.cookie);
-    const sessionId = cookies['cf_session'];
-    if (sessionId) {
-      extWs.sessionId = sessionId;
-      refreshClientSession(extWs);
-    }
+    extWs.sessionId = req.headers.cookie?.match(/(?:^|;\s*)cf_session=([^;]+)/)?.[1];
+    if (!refreshClientSession(extWs)) return;
 
     extWs.on('pong', () => {
       extWs.isAlive = true;
@@ -108,6 +81,7 @@ export function initWebSocketHub(server: http.Server): WebSocketServer {
 
     extWs.on('message', (raw) => {
       try {
+        if (!refreshClientSession(extWs)) return;
         const msg = JSON.parse(raw.toString()) as {
           type?: string;
           entityType?: string;
@@ -119,7 +93,6 @@ export function initWebSocketHub(server: http.Server): WebSocketServer {
           return;
         }
         if (msg.type === 'SYNC_REQUEST') {
-          refreshClientSession(extWs);
           const db = getDb();
           const snapshot = getFullStateSnapshot(db);
           const filtered = filterSnapshotForClient(snapshot, extWs.activeRole, extWs.activeStationId);
@@ -172,6 +145,7 @@ export function initWebSocketHub(server: http.Server): WebSocketServer {
     if (!wss) return;
     for (const client of wss.clients) {
       const ext = client as ExtWebSocket;
+      if (ext.readyState !== WebSocket.OPEN || !refreshClientSession(ext)) continue;
       if (!ext.isAlive) {
         ext.terminate();
         continue;
@@ -206,7 +180,7 @@ export function broadcastEvent(
     payload,
   });
   for (const client of wss.clients) {
-    if (client.readyState === WebSocket.OPEN) {
+    if (client.readyState === WebSocket.OPEN && refreshClientSession(client as ExtWebSocket)) {
       client.send(envelope);
     }
   }
@@ -224,7 +198,7 @@ export function broadcastStateSnapshot(
   for (const client of wss.clients) {
     if (client.readyState !== WebSocket.OPEN) continue;
     const ext = client as ExtWebSocket;
-    refreshClientSession(ext);
+    if (!refreshClientSession(ext)) continue;
     const cacheKey = `${ext.activeRole ?? 'all'}:${ext.activeStationId ?? 'all'}`;
     let serialized = cache.get(cacheKey);
     if (!serialized) {

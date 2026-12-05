@@ -24,7 +24,7 @@ export function createOrdersRouter(): Router {
   const router = Router();
 
   router.post('/orders', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['mozo', 'jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['mozo', 'chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
 
     const { tableId, dinersCount, priorityLevel, notes, items } = req.body as {
@@ -79,7 +79,7 @@ export function createOrdersRouter(): Router {
   });
 
   router.post('/orders/:id/deliver', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['mozo', 'jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['mozo', 'chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
     const orderId = String(req.params.id);
 
@@ -97,7 +97,7 @@ export function createOrdersRouter(): Router {
   });
 
   router.post('/orders/:id/cancel', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['mozo', 'jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['mozo', 'chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
     const orderId = String(req.params.id);
     const { reason } = req.body as { reason?: string };
@@ -125,7 +125,7 @@ export function createOrdersRouter(): Router {
   });
 
   router.post('/orders/:id/priority', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
     const orderId = String(req.params.id);
     const { priorityLevel, reason, expectedKitchenVersion } = req.body as {
@@ -172,7 +172,7 @@ export function createOrdersRouter(): Router {
   });
 
   router.post('/exceptions', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['mozo', 'jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['mozo', 'chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
     const { orderId, requestType, reason } = req.body as {
       orderId: string;
@@ -208,7 +208,7 @@ export function createOrdersRouter(): Router {
   });
 
   router.post('/exceptions/:id/resolve', (req: Request, res: Response) => {
-    const actor = requireRoles(req, res, ['jefe_cocina', 'admin_local', 'dueno']);
+    const actor = requireRoles(req, res, ['chef_ejecutivo', 'admin_local', 'dueno']);
     if (!actor) return;
     const exId = String(req.params.id);
     const { decision, resolutionNote, expectedKitchenVersion } = req.body as {
@@ -220,6 +220,15 @@ export function createOrdersRouter(): Router {
     executeIdempotentMutation(req, res, actor, `/api/exceptions/${exId}/resolve`, (db, clientMutationId) => {
       assertExpectedKitchenVersion(db, expectedKitchenVersion, {
         conflictReason: 'Conflicto de versión al resolver excepción',
+        currentEntity: db.prepare('SELECT * FROM exception_requests WHERE id = ?').get(exId) ?? null,
+        recordConflict: {
+          clientMutationId,
+          actor,
+          entityType: 'exception_request',
+          entityId: exId,
+          attemptedAction: 'RESOLVER_EXCEPCION',
+          rawBody: req.body,
+        },
       });
 
       new ResolveExceptionUseCase(new SqliteOrderRepository(db)).execute({

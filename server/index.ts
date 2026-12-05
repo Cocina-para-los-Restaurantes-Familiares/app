@@ -4,7 +4,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import qrcodeTerminal from 'qrcode-terminal';
-import { getDb } from './db/connection.js';
+import { getDb, runImmediateTx } from './db/connection.js';
 import { importKitchenTimingsDataset } from './db/import-kitchen-timings-dataset.js';
 import { seedDatabaseIfEmpty } from './db/seed.js';
 import { RetrainFmModelUseCase } from './contexts/planning/application/retrain-fm-model.use-case.js';
@@ -23,12 +23,12 @@ async function bootstrap() {
   const db = getDb();
   await seedDatabaseIfEmpty(db);
   const importedDatasetRows = importKitchenTimingsDataset(db);
-  purgeControlTables(db);
+  runImmediateTx(purgeControlTables);
 
   const planningRepo = new SqlitePlanningRepository(db);
   let fm = planningRepo.getActiveFmModel()?.metrics;
   if (!fm || importedDatasetRows > 0) {
-    fm = new RetrainFmModelUseCase(planningRepo).execute();
+    fm = runImmediateTx(() => new RetrainFmModelUseCase(planningRepo).execute());
   }
 
   // 2. Configurar Express (Zero-CORS mismo origen)
