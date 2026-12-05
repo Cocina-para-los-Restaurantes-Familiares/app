@@ -1,4 +1,10 @@
-import { ActiveFmModel, FmMetrics, FmModelWeights, FmTrainingRow } from './fm.types.js';
+import {
+  ActiveFmModel,
+  FmMetrics,
+  FmModelWeights,
+  FmTrainingDataBreakdown,
+  FmTrainingRow,
+} from './fm.types.js';
 import {
   SchedulableOperation,
   ScheduleAssignment,
@@ -8,6 +14,7 @@ import {
 
 export interface PlanningRepository {
   getTrainingRows(): FmTrainingRow[];
+  getTrainingDataBreakdown?(): FmTrainingDataBreakdown;
   saveTrainedFmModel(metrics: FmMetrics, weights: FmModelWeights): void;
   getActiveFmModel(): ActiveFmModel | null;
 

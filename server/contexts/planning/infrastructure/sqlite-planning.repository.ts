@@ -4,6 +4,7 @@ import {
   ActiveFmModel,
   FmMetrics,
   FmModelWeights,
+  FmTrainingDataBreakdown,
   FmTrainingRow,
 } from '../domain/fm.types.js';
 import {
@@ -76,6 +77,30 @@ export class SqlitePlanningRepository implements PlanningRepository {
         actualDurationMinutes: Number(r.actual_duration_minutes),
       })),
     ];
+  }
+
+  getTrainingDataBreakdown(): FmTrainingDataBreakdown {
+    const localSeedRow = this.db
+      .prepare(
+        "SELECT COUNT(*) AS cnt FROM fm_training_records WHERE data_origin = 'sintetico_reproducible'"
+      )
+      .get() as { cnt: number };
+    const shiftRow = this.db
+      .prepare("SELECT COUNT(*) AS cnt FROM fm_training_records WHERE data_origin = 'operacion_turno'")
+      .get() as { cnt: number };
+    const externalRow = this.db
+      .prepare('SELECT COUNT(*) AS cnt FROM fm_external_training_records')
+      .get() as { cnt: number };
+
+    const localSeedCount = Number(localSeedRow.cnt);
+    const shiftCapturedCount = Number(shiftRow.cnt);
+    const externalDatasetCount = Number(externalRow.cnt);
+    return {
+      localSeedCount,
+      externalDatasetCount,
+      shiftCapturedCount,
+      totalCount: localSeedCount + externalDatasetCount + shiftCapturedCount,
+    };
   }
 
   saveTrainedFmModel(metrics: FmMetrics, weights: FmModelWeights): void {

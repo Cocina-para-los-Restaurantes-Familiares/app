@@ -190,13 +190,22 @@ export const GanttComparison: React.FC = () => {
 
   const completedCount = activeAssignments.filter((a) => simMinute >= a.plannedEndMin).length;
   const activeCount = activeAssignments.filter((a) => simMinute >= a.plannedStartMin && simMinute < a.plannedEndMin).length;
+  const isTiedWithFifo =
+    schedule.fjsspMakespanMin === schedule.fifoMakespanMin &&
+    schedule.fjsspTableDispersionMin === schedule.fifoTableDispersionMin;
 
   return (
     <div className="space-y-4">
+      {isTiedWithFifo && (
+        <div className="rounded-xl border border-sky-500/30 bg-sky-950/30 px-4 py-2.5 text-xs text-sky-200">
+          <span className="font-bold text-sky-300">Nota operativa:</span>{' '}
+          Sin congestión actual en estaciones, el orden de llegada (FIFO) y la planificación inteligente (FJSSP) alcanzan el mismo mínimo de receta ({schedule.fjsspMakespanMin}m). Para ver la mejora bajo alta demanda o averías, abre el <span className="font-semibold text-amber-300">Simulador de Planificación</span> en la barra superior.
+        </div>
+      )}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Makespan Total</span>
+            <span>Tiempo Total (Makespan)</span>
             <TrendingDown className="h-4 w-4 text-emerald-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
@@ -210,7 +219,7 @@ export const GanttComparison: React.FC = () => {
 
         <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-4">
           <div className="flex items-center justify-between text-xs text-slate-400">
-            <span>Dispersión por Mesa (SLACK)</span>
+            <span>Desfase por Mesa (SLACK)</span>
             <Flame className="h-4 w-4 text-amber-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">

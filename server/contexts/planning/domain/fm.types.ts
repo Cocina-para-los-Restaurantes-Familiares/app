@@ -24,6 +24,27 @@ export interface FmModelWeights {
   stdY: number;
 }
 
+export interface FmEpochTrace {
+  epoch: number;
+  trainMae: number;
+  valMae: number;
+  valR2: number;
+  isBest: boolean;
+}
+
+export interface FmSplitInfo {
+  totalRows: number;
+  trainCount: number;
+  valCount: number;
+}
+
+export interface FmTrainingDataBreakdown {
+  localSeedCount: number;
+  externalDatasetCount: number;
+  shiftCapturedCount: number;
+  totalCount: number;
+}
+
 export interface FmMetrics {
   modelVersion: string;
   trainingRowsCount: number;
@@ -34,6 +55,8 @@ export interface FmMetrics {
   baselineMaeMin?: number;
   epochsTrained?: number;
   beatsBaseline?: boolean;
+  epochHistory?: FmEpochTrace[];
+  splitInfo?: FmSplitInfo;
 }
 
 export interface ActiveFmModel {
@@ -63,4 +86,34 @@ export interface FmPredictionResult {
   source: 'fm_v1' | 'base';
   modelVersion: string;
   fallbackReason?: string;
+}
+
+export interface FmFeatureBreakdownItem {
+  key: string;
+  value: number;
+  weight: number;
+  linearContribution: number;
+  latentVector: number[];
+}
+
+export interface FmFactorInteraction {
+  factor: number;
+  sumVx: number;
+  sumVxSq: number;
+  contribution: number;
+}
+
+export interface FmInferenceExplanation {
+  durationMinutes: number;
+  source: 'fm_v1' | 'base';
+  modelVersion: string;
+  fallbackReason?: string;
+  w0: number;
+  linearSum: number;
+  interactionSum: number;
+  rawMinutes: number;
+  clampedMinutes: number;
+  baseDurationMinutes: number;
+  features: FmFeatureBreakdownItem[];
+  factorInteractions: FmFactorInteraction[];
 }

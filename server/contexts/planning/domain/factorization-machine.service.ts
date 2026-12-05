@@ -1,5 +1,9 @@
 import {
   ActiveFmModel,
+  FmEpochTrace,
+  FmFactorInteraction,
+  FmFeatureBreakdownItem,
+  FmInferenceExplanation,
   FmMetrics,
   FmModelWeights,
   FmPredictionInput,
@@ -96,6 +100,28 @@ function cloneWeights(weights: FmModelWeights): FmModelWeights {
     k: weights.k,
     meanY: weights.meanY,
     stdY: weights.stdY,
+  };
+}
+
+function computeSampleStats(
+  samples: TrainingSample[],
+  weights: FmModelWeights
+): { mae: number; r2: number } {
+  if (samples.length === 0) return { mae: 0, r2: 0 };
+  let absErrSum = 0;
+  let ssRes = 0;
+  const meanY = samples.reduce((acc, s) => acc + s.y, 0) / samples.length;
+  let ssTot = 0;
+  for (const s of samples) {
+    const pred = Math.max(0.8, predictRaw(s.features, weights));
+    const err = s.y - pred;
+    absErrSum += Math.abs(err);
+    ssRes += err * err;
+    ssTot += (s.y - meanY) ** 2;
+  }
+  return {
+    mae: Number((absErrSum / samples.length).toFixed(3)),
+    r2: Number((ssTot > 0 ? 1 - ssRes / ssTot : 0).toFixed(4)),
   };
 }
 
@@ -198,8 +224,10 @@ export function trainFactorizationMachine(
 
   let bestValMae = Infinity;
   let bestWeights = cloneWeights(weights);
+  let bestEpochIdx = -1;
   let noImproveCount = 0;
   let epochsTrained = 0;
+  const epochHistory: FmEpochTrace[] = [];
 
   for (let epoch = 0; epoch < FM_CONFIG.maxEpochs; epoch++) {
     epochsTrained = epoch + 1;
@@ -235,11 +263,22 @@ export function trainFactorizationMachine(
       }
     }
 
+    const trainStats = computeSampleStats(trainSet, weights);
+    const valStats = computeSampleStats(valSet, weights);
+    epochHistory.push({
+      epoch: epoch + 1,
+      trainMae: trainStats.mae,
+      valMae: valStats.mae,
+      valR2: valStats.r2,
+      isBest: false,
+    });
+
     if (valSet.length > 0 && epoch >= 10) {
       const valMae = computeValidationMae(valSet, weights);
       if (valMae < bestValMae - FM_CONFIG.minImprovementDelta) {
         bestValMae = valMae;
         bestWeights = cloneWeights(weights);
+        bestEpochIdx = epochHistory.length - 1;
         noImproveCount = 0;
       } else {
         noImproveCount += 1;
@@ -248,6 +287,12 @@ export function trainFactorizationMachine(
         }
       }
     }
+  }
+
+  if (bestEpochIdx >= 0 && epochHistory[bestEpochIdx]) {
+    epochHistory[bestEpochIdx]!.isBest = true;
+  } else if (epochHistory.length > 0) {
+    epochHistory[epochHistory.length - 1]!.isBest = true;
   }
 
   const finalWeights = bestValMae < Infinity ? bestWeights : weights;
@@ -286,9 +331,38 @@ export function trainFactorizationMachine(
       baselineMaeMin,
       epochsTrained,
       beatsBaseline,
+      epochHistory,
+      splitInfo: {
+        totalRows: samples.length,
+        trainCount: trainSet.length,
+        valCount: valSet.length,
+      },
     },
     weights: finalWeights,
   };
+}
+
+function checkModelEligibility(
+  activeModel: ActiveFmModel | null,
+  params: FmPredictionInput
+): string | null {
+  if (!activeModel) return 'modelo_ausente';
+  if (activeModel.approvedByChef === false) return 'modelo_no_aprobado_chef';
+  if (!Number.isFinite(activeModel.metrics.r2) || activeModel.metrics.r2 < FM_CONFIG.minR2Threshold) {
+    return 'r2_bajo_umbral';
+  }
+  if (params.stepFamily && activeModel.fallbackFamilies?.includes(params.stepFamily)) {
+    return `familia_respaldo:${params.stepFamily}`;
+  }
+  if (activeModel.coveredPairs && activeModel.coveredPairs.length > 0) {
+    const pairKey = params.recipeStepId
+      ? `${params.recipeStepId}::${params.stationId}`
+      : `${params.dishId}::${params.stationId}`;
+    if (!activeModel.coveredPairs.includes(pairKey)) {
+      return 'combinacion_sin_cobertura';
+    }
+  }
+  return null;
 }
 
 export function predictDurationFromModel(
@@ -300,57 +374,14 @@ export function predictDurationFromModel(
       ? params.baseDurationMinutes
       : 1.0;
 
-  if (!activeModel) {
+  const fallbackReason = checkModelEligibility(activeModel, params);
+  if (fallbackReason || !activeModel) {
     return {
       durationMinutes: safeBase,
       source: 'base',
       modelVersion: 'base-v1',
-      fallbackReason: 'modelo_ausente',
+      fallbackReason: fallbackReason ?? 'modelo_ausente',
     };
-  }
-
-  if (activeModel.approvedByChef === false) {
-    return {
-      durationMinutes: safeBase,
-      source: 'base',
-      modelVersion: 'base-v1',
-      fallbackReason: 'modelo_no_aprobado_chef',
-    };
-  }
-
-  if (
-    !Number.isFinite(activeModel.metrics.r2) ||
-    activeModel.metrics.r2 < FM_CONFIG.minR2Threshold
-  ) {
-    return {
-      durationMinutes: safeBase,
-      source: 'base',
-      modelVersion: 'base-v1',
-      fallbackReason: 'r2_bajo_umbral',
-    };
-  }
-
-  if (params.stepFamily && activeModel.fallbackFamilies?.includes(params.stepFamily)) {
-    return {
-      durationMinutes: safeBase,
-      source: 'base',
-      modelVersion: 'base-v1',
-      fallbackReason: `familia_respaldo:${params.stepFamily}`,
-    };
-  }
-
-  if (activeModel.coveredPairs && activeModel.coveredPairs.length > 0) {
-    const pairKey = params.recipeStepId
-      ? `${params.recipeStepId}::${params.stationId}`
-      : `${params.dishId}::${params.stationId}`;
-    if (!activeModel.coveredPairs.includes(pairKey)) {
-      return {
-        durationMinutes: safeBase,
-        source: 'base',
-        modelVersion: 'base-v1',
-        fallbackReason: 'combinacion_sin_cobertura',
-      };
-    }
   }
 
   const fv = buildFeatureVector({
@@ -381,5 +412,122 @@ export function predictDurationFromModel(
     durationMinutes: Number(clamped.toFixed(2)),
     source: 'fm_v1',
     modelVersion: activeModel.metrics.modelVersion,
+  };
+}
+
+export function explainFmPrediction(
+  activeModel: ActiveFmModel | null,
+  params: FmPredictionInput
+): FmInferenceExplanation {
+  const safeBase =
+    Number.isFinite(params.baseDurationMinutes) && params.baseDurationMinutes > 0
+      ? params.baseDurationMinutes
+      : 1.0;
+
+  const fv = buildFeatureVector({
+    dishId: params.dishId,
+    recipeStepId: params.recipeStepId,
+    stepFamily: params.stepFamily,
+    stationId: params.stationId,
+    courseWave: params.courseWave,
+    quantityOrBatch: params.quantityOrBatch,
+    isFallbackStation: params.isFallbackStation,
+    concurrentStationLoad: params.concurrentStationLoad,
+    kitchenSaturationRatio: params.kitchenSaturationRatio,
+    peakPeriod: params.peakPeriod,
+  });
+
+  const fallbackReason = checkModelEligibility(activeModel, params);
+  if (fallbackReason || !activeModel) {
+    return {
+      durationMinutes: safeBase,
+      source: 'base',
+      modelVersion: 'base-v1',
+      fallbackReason: fallbackReason ?? 'modelo_ausente',
+      w0: 0,
+      linearSum: 0,
+      interactionSum: 0,
+      rawMinutes: safeBase,
+      clampedMinutes: safeBase,
+      baseDurationMinutes: safeBase,
+      features: fv.map(([key, value]) => ({
+        key,
+        value: Number(value.toFixed(3)),
+        weight: 0,
+        linearContribution: 0,
+        latentVector: [],
+      })),
+      factorInteractions: [],
+    };
+  }
+
+  const weights = activeModel.weights;
+  let linearSum = 0;
+  const features: FmFeatureBreakdownItem[] = fv.map(([key, value]) => {
+    const weight = weights.w[key] ?? 0;
+    const linearContribution = weight * value;
+    linearSum += linearContribution;
+    return {
+      key,
+      value: Number(value.toFixed(3)),
+      weight: Number(weight.toFixed(4)),
+      linearContribution: Number(linearContribution.toFixed(4)),
+      latentVector: (weights.v[key] ?? []).map((v) => Number(v.toFixed(4))),
+    };
+  });
+
+  let interactionSum = 0;
+  const factorInteractions: FmFactorInteraction[] = [];
+  for (let f = 0; f < weights.k; f++) {
+    let sumVx = 0;
+    let sumVxSq = 0;
+    for (const [key, x] of fv) {
+      const vec = weights.v[key];
+      if (!vec) continue;
+      const vx = (vec[f] ?? 0) * x;
+      sumVx += vx;
+      sumVxSq += vx * vx;
+    }
+    const contribution = 0.5 * (sumVx * sumVx - sumVxSq);
+    interactionSum += contribution;
+    factorInteractions.push({
+      factor: f + 1,
+      sumVx: Number(sumVx.toFixed(4)),
+      sumVxSq: Number(sumVxSq.toFixed(4)),
+      contribution: Number(contribution.toFixed(4)),
+    });
+  }
+
+  const rawMinutes = weights.w0 + linearSum + interactionSum;
+  if (!Number.isFinite(rawMinutes) || rawMinutes <= 0) {
+    return {
+      durationMinutes: safeBase,
+      source: 'base',
+      modelVersion: 'base-v1',
+      fallbackReason: 'prediccion_invalida',
+      w0: Number(weights.w0.toFixed(4)),
+      linearSum: Number(linearSum.toFixed(4)),
+      interactionSum: Number(interactionSum.toFixed(4)),
+      rawMinutes: Number.isFinite(rawMinutes) ? Number(rawMinutes.toFixed(3)) : 0,
+      clampedMinutes: safeBase,
+      baseDurationMinutes: safeBase,
+      features,
+      factorInteractions,
+    };
+  }
+
+  const clamped = Number(Math.max(0.8, Math.min(safeBase * 2.5, rawMinutes)).toFixed(2));
+  return {
+    durationMinutes: clamped,
+    source: 'fm_v1',
+    modelVersion: activeModel.metrics.modelVersion,
+    w0: Number(weights.w0.toFixed(4)),
+    linearSum: Number(linearSum.toFixed(4)),
+    interactionSum: Number(interactionSum.toFixed(4)),
+    rawMinutes: Number(rawMinutes.toFixed(3)),
+    clampedMinutes: clamped,
+    baseDurationMinutes: safeBase,
+    features,
+    factorInteractions,
   };
 }

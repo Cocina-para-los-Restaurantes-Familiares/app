@@ -1,13 +1,20 @@
 import { useState } from 'react';
 import { AdminDuenoView } from './modules/admin';
+import { AlgorithmLabView } from './modules/algorithm-lab';
 import { ChefEjecutivoView } from './modules/catalog';
 import { CocineroView } from './modules/execution';
 import { LoginScreen, ProfileSelector } from './modules/iam';
 import { MozoView } from './modules/orders';
 import { DemoOverride, DemoTourOverlay } from './modules/simulation';
 import { KitchenProvider, useKitchen } from './context/KitchenContext';
-import { ROLE_LABELS } from './types';
-import { LogOut, RefreshCw, Sparkles, Users, Wifi, WifiOff } from 'lucide-react';
+import { ROLE_LABELS, RoleCode } from './types';
+import { FlaskConical, LogOut, RefreshCw, Sparkles, Users, Wifi, WifiOff } from 'lucide-react';
+
+const SIMULATOR_ELIGIBLE_ROLES: ReadonlyArray<RoleCode> = [
+  'chef_ejecutivo',
+  'admin_local',
+  'dueno',
+];
 
 function AppShell() {
   const {
@@ -32,6 +39,7 @@ function AppShell() {
 
   const [showDemoTour, setShowDemoTour] = useState(false);
   const [demoOverride, setDemoOverride] = useState<DemoOverride | null>(null);
+  const [showAlgorithmLab, setShowAlgorithmLab] = useState(false);
 
   if (!authChecked) {
     return (
@@ -69,6 +77,7 @@ function AppShell() {
   const demoView = demoOverride
     ? [effectiveRole, effectiveStation ?? '', demoOverride.tab ?? ''].join(':')
     : undefined;
+  const canAccessLab = SIMULATOR_ELIGIBLE_ROLES.includes(effectiveRole);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -135,6 +144,23 @@ function AppShell() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {canAccessLab && (
+              <button
+                type="button"
+                onClick={() => setShowAlgorithmLab((prev) => !prev)}
+                className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
+                  showAlgorithmLab
+                    ? 'border-amber-400 bg-amber-500 text-slate-950'
+                    : 'border-amber-500/40 bg-slate-900 text-amber-300 hover:bg-amber-500/15'
+                }`}
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">
+                  {showAlgorithmLab ? 'Volver a Operación' : 'Simulador de Planificación'}
+                </span>
+              </button>
+            )}
+
             <button
               disabled={demoActive}
               onClick={() => {
@@ -185,6 +211,8 @@ function AppShell() {
       >
         {!state ? (
           <div className="py-12 text-center text-sm text-slate-400">Cargando estado de cocina...</div>
+        ) : showAlgorithmLab && canAccessLab ? (
+          <AlgorithmLabView />
         ) : effectiveRole === 'mozo' ? (
           <MozoView initialTab={demoOverride?.tab === 'new' ? 'new' : 'orders'} />
         ) : effectiveRole === 'cocinero' ? (
