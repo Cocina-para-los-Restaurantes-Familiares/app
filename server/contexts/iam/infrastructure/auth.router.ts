@@ -3,7 +3,7 @@ import { getDb, runImmediateTx } from '../../../db/connection.js';
 import { DomainError } from '../../../shared/domain/domain-error.js';
 import { RoleCode } from '../../../shared/domain/actor.vo.js';
 import { newId } from '../../../utils/crypto.js';
-import { generateLanQrDataUrl, getLanInfo } from '../../../utils/lan.js';
+import { generateMobileQrDataUrl, getLanInfo, MOBILE_ACCESS_URL } from '../../../utils/lan.js';
 import {
   AuthenticationError,
   LoginUseCase,
@@ -30,7 +30,7 @@ export function createAuthRouter(port: number): Router {
     const repo = new SqliteIamRepository(getDb());
     const profiles = repo.listActiveProfiles();
     const lan = getLanInfo(port);
-    const qrDataUrl = await generateLanQrDataUrl(lan.primaryUrl);
+    const qrDataUrl = await generateMobileQrDataUrl();
 
     res.json({
       users: profiles.map((u) => ({
@@ -42,6 +42,7 @@ export function createAuthRouter(port: number): Router {
       })),
       lan: {
         ...lan,
+        qrUrl: MOBILE_ACCESS_URL,
         qrDataUrl,
       },
     });

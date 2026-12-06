@@ -1,6 +1,8 @@
 import os from 'node:os';
 import QRCode from 'qrcode';
 
+export const MOBILE_ACCESS_URL = 'https://cocina-flujo.onrender.com/';
+
 export interface LanInfo {
   port: number;
   urls: string[];
@@ -44,8 +46,8 @@ export function getLanInfo(port: number): LanInfo {
   };
 }
 
-export async function generateLanQrDataUrl(url: string): Promise<string> {
-  return QRCode.toDataURL(url, {
+export async function generateMobileQrDataUrl(): Promise<string> {
+  return QRCode.toDataURL(MOBILE_ACCESS_URL, {
     width: 220,
     margin: 2,
     color: {
