@@ -12,7 +12,7 @@ import { SqlitePlanningRepository } from './contexts/planning/infrastructure/sql
 import { createAuthRouter } from './contexts/iam/infrastructure/auth.router.js';
 import { createKitchenRouter } from './routes/kitchen.js';
 import { purgeControlTables } from './services/maintenanceService.js';
-import { getLanInfo } from './utils/lan.js';
+import { getLanInfo, MOBILE_ACCESS_URL } from './utils/lan.js';
 import { initWebSocketHub } from './contexts/sync/infrastructure/websocket-hub.adapter.js';
 
 const PORT = Number(process.env.PORT || 3000);
@@ -71,8 +71,8 @@ async function bootstrap() {
       console.log(`  LAN Móvil    : ${u}`);
     }
     console.log('--------------------------------------------------------------');
-    console.log('  Escanea este QR desde tu celular en la misma red Wi-Fi:');
-    qrcodeTerminal.generate(lan.primaryUrl, { small: true });
+    console.log(`  Acceso móvil : ${MOBILE_ACCESS_URL}`);
+    qrcodeTerminal.generate(MOBILE_ACCESS_URL, { small: true });
     console.log('--------------------------------------------------------------');
     console.log('  Firewall (si un celular no conecta):');
     console.log(`  - Linux (ufw)      : ${lan.firewallLinux}`);
