@@ -11,11 +11,8 @@ interface PublicUser {
 }
 
 interface LanPayload {
-  primaryUrl: string;
-  urls: string[];
+  qrUrl: string;
   qrDataUrl: string;
-  firewallLinux: string;
-  firewallWindows: string;
 }
 
 interface Props {
@@ -108,33 +105,21 @@ export const LoginScreen: React.FC<Props> = ({ onAuthenticated }) => {
           )}
         </div>
 
-        {/* Optional LAN QR Panel */}
         {showQrModal && lan && (
           <div className="rounded-2xl border border-amber-500/30 bg-slate-900/90 p-5 flex flex-col sm:flex-row items-center gap-5">
             <img
               src={lan.qrDataUrl}
-              alt="QR LAN"
+              alt="Código QR de acceso móvil a Cocina Flujo"
               className="h-40 w-40 rounded-xl bg-white p-1.5 shadow-lg"
             />
             <div className="min-w-0 space-y-2 text-xs">
               <div className="flex items-center gap-2 text-sm font-semibold text-amber-300">
                 <Smartphone className="h-4 w-4" />
-                Escanea desde cualquier celular en la misma red Wi-Fi
+                Escanea con la cámara de tu celular
               </div>
-              <div className="space-y-1 font-mono text-slate-200">
-                {lan.urls.map((u) => (
-                  <div key={u} className="rounded bg-slate-950 px-2.5 py-1 inline-block mr-2 border border-slate-800">
-                    {u}
-                  </div>
-                ))}
-              </div>
-              <p className="text-slate-400">
-                Si el celular no carga, habilita el puerto TCP 3000 en el firewall del host:
-              </p>
-              <div className="space-y-1 break-all font-mono text-[11px] text-slate-300">
-                <div>Linux: <code className="text-emerald-300">{lan.firewallLinux}</code></div>
-                <div>Windows: <code className="text-sky-300">{lan.firewallWindows}</code></div>
-              </div>
+              <a href={lan.qrUrl} className="block break-all font-mono text-slate-200 underline hover:text-amber-300">
+                {lan.qrUrl}
+              </a>
             </div>
           </div>
         )}
